@@ -3,7 +3,7 @@ import multer from 'multer';
 import { ProductController } from './product.controller';
 import { authenticate } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
-import { requirePermission } from '../../middleware/authorize';
+import { requirePermission, authorize } from '../../middleware/authorize';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -15,7 +15,12 @@ const router = Router();
 router.use(authenticate, tenantMiddleware);
 
 // Export & Import routes
-router.get('/export/excel', requirePermission('products.read'), ProductController.exportExcel);
+router.get(
+  '/export/excel',
+  authorize('business_owner', 'administrator', 'warehouse_manager', 'accountant'),
+  requirePermission('products.read'),
+  ProductController.exportExcel
+);
 router.post(
   '/import/excel',
   requirePermission('products.create'),

@@ -59,10 +59,13 @@ export class FinanceService {
       s.items?.forEach((it) => {
         totalCogs += Number(it.quantity) * Number(it.purchasePrice);
       });
+      let saleCashGross = 0;
       s.payments?.forEach((p) => {
-        if (p.method === 'cash') totalCashReceived += Number(p.amount);
+        if (p.method === 'cash') saleCashGross += Number(p.amount);
         else if (p.method === 'card') totalCardReceived += Number(p.amount);
       });
+      // Deduct returned change once per sale so cashReceived matches actual net cash kept
+      totalCashReceived += Math.max(0, saleCashGross - Number(s.changeAmount || 0));
     });
 
     const grossProfit = totalRevenue - totalCogs;

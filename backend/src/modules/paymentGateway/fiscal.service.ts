@@ -1,5 +1,7 @@
 import { Sale, SaleItem, Product, Business } from '../../database/models';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Uzbekistan State Tax Committee (DSQ / Soliq / OFD)
  * Fiscal receipt payload generator with MXIK (IKPU) codes
@@ -9,6 +11,10 @@ export class FiscalService {
    * Build Soliq OFD compliant fiscal receipt JSON
    */
   static async buildReceiptPayload(saleId: string) {
+    if (!saleId || !UUID_REGEX.test(saleId.trim())) {
+      return null;
+    }
+
     const sale = await Sale.findByPk(saleId, {
       include: [
         { model: Business, as: 'business' },

@@ -17,9 +17,9 @@ const sequelize = new Sequelize(env.DATABASE_URL, {
         },
       }
     : {},
-  logging: env.NODE_ENV === 'production' ? false : console.log,
+  logging: process.env.DB_LOGGING === 'true' ? console.log : false,
   pool: {
-    max: 10,
+    max: 25,
     min: 0,
     acquire: 30000,
     idle: 10000,

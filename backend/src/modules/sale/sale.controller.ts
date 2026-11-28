@@ -8,7 +8,7 @@ export class SaleController {
     try {
       const businessId = req.businessId!;
       const userId = req.user!.id;
-      const sale = await SaleService.checkout(businessId, userId, req.body);
+      const sale = await SaleService.checkout(businessId, userId, req.body, req.user?.role);
       const fullSale = await SaleService.getById(sale.id, businessId);
       return sendSuccess(res, fullSale, 'Sotuv muvaffaqiyatli amalga oshirildi', 201);
     } catch (error) {

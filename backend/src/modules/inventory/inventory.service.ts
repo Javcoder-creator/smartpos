@@ -44,18 +44,35 @@ export class InventoryService {
       include: [{ model: Category, as: 'category', attributes: ['id', 'name'] }],
     });
 
-    const items = await Promise.all(
-      products.map(async (prod) => {
-        const stock = await this.getProductStock(businessId, prod.id, query.warehouseId);
-        const isLow = stock <= prod.minStockQty;
-        return {
-          product: prod,
-          currentStock: stock,
-          minStockQty: prod.minStockQty,
-          isLowStock: isLow,
-        };
-      })
-    );
+    const productIds = products.map((p) => p.id);
+    const stockMap = new Map<string, number>();
+
+    if (productIds.length > 0) {
+      const movementWhere: any = { businessId, productId: { [Op.in]: productIds } };
+      if (query.warehouseId) movementWhere.warehouseId = query.warehouseId;
+
+      const grouped = (await StockMovement.findAll({
+        attributes: [
+          ['product_id', 'productId'],
+          [sequelize.fn('SUM', sequelize.col('quantity')), 'totalQty'],
+        ],
+        where: movementWhere,
+        group: ['product_id'],
+        raw: true,
+      })) as unknown as Array<{ productId: string; totalQty: string | number }>;
+
+      grouped.forEach((row) => stockMap.set(row.productId, Number(row.totalQty) || 0));
+    }
+
+    const items = products.map((prod) => {
+      const stock = stockMap.get(prod.id) || 0;
+      return {
+        product: prod,
+        currentStock: stock,
+        minStockQty: prod.minStockQty,
+        isLowStock: stock <= prod.minStockQty,
+      };
+    });
 
     const meta = buildPaginationMeta(count, page, limit);
     return { items, meta };
@@ -81,6 +98,12 @@ export class InventoryService {
 
     const product = await Product.findOne({ where: { id: data.productId, businessId } });
     if (!product) throw new AppError('Mahsulot topilmadi', 404);
+
+    const fromWh = await Warehouse.findOne({ where: { id: data.fromWarehouseId, businessId, isActive: true } });
+    if (!fromWh) throw new AppError('Chiqish ombori topilmadi', 404);
+
+    const toWh = await Warehouse.findOne({ where: { id: data.toWarehouseId, businessId, isActive: true } });
+    if (!toWh) throw new AppError('Kirish ombori topilmadi', 404);
 
     const currentSourceStock = await this.getProductStock(businessId, data.productId, data.fromWarehouseId);
     if (!product.allowNegativeStock && currentSourceStock < data.quantity) {
@@ -152,6 +175,12 @@ export class InventoryService {
       reason: string;
     }
   ) {
+    const product = await Product.findOne({ where: { id: data.productId, businessId } });
+    if (!product) throw new AppError('Mahsulot topilmadi', 404);
+
+    const warehouse = await Warehouse.findOne({ where: { id: data.warehouseId, businessId, isActive: true } });
+    if (!warehouse) throw new AppError('Ombor topilmadi', 404);
+
     const currentStock = await this.getProductStock(businessId, data.productId, data.warehouseId);
     const diff = Number(data.newQuantity) - currentStock;
 
@@ -190,7 +219,19 @@ export class InventoryService {
       throw new AppError('Hisobdan chiqarish miqdori 0 dan katta bo‘lishi kerak', 400);
     }
 
+    const product = await Product.findOne({ where: { id: data.productId, businessId } });
+    if (!product) throw new AppError('Mahsulot topilmadi', 404);
+
+    const warehouse = await Warehouse.findOne({ where: { id: data.warehouseId, businessId, isActive: true } });
+    if (!warehouse) throw new AppError('Ombor topilmadi', 404);
+
     const currentStock = await this.getProductStock(businessId, data.productId, data.warehouseId);
+    if (!product.allowNegativeStock && currentStock < data.quantity) {
+      throw new AppError(
+        `Hisobdan chiqarish uchun omborda yetarli qoldiq yo‘q (Mavjud: ${currentStock}, so‘ralgan: ${data.quantity})`,
+        400
+      );
+    }
 
     const movement = await StockMovement.create({
       id: uuidv4(),

@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { User, Role, Branch, Permission } from '../../database/models';
 import { AppError } from '../../utils/AppError';
 
+const ASSIGNABLE_ROLES = ['administrator', 'manager', 'cashier', 'warehouse_manager', 'accountant'];
+
 export class EmployeeService {
   /**
    * List all employees for a business
@@ -49,6 +51,18 @@ export class EmployeeService {
   ) {
     if (!data.firstName || !data.email || !data.roleId) {
       throw new AppError('Ism, email va rol tanlanishi shart', 400);
+    }
+
+    const targetRole = await Role.findByPk(data.roleId);
+    if (!targetRole || !ASSIGNABLE_ROLES.includes(targetRole.slug)) {
+      throw new AppError('Ushbu tizim rolini biriktirish taqiqlangan', 403);
+    }
+
+    if (data.branchId) {
+      const branch = await Branch.findOne({ where: { id: data.branchId, businessId } });
+      if (!branch) {
+        throw new AppError('Filial ushbu biznesga tegishli emas yoki topilmadi', 400);
+      }
     }
 
     const existing = await User.findOne({ where: { email: data.email } });
@@ -98,17 +112,43 @@ export class EmployeeService {
       password?: string;
     }
   ) {
-    const employee = await User.findOne({ where: { id, businessId } });
+    const employee = await User.findOne({
+      where: { id, businessId },
+      include: [{ model: Role, as: 'role', attributes: ['id', 'slug'] }],
+    });
     if (!employee) {
       throw new AppError('Xodim topilmadi', 404);
+    }
+
+    const currentRoleSlug = (employee as any).role?.slug;
+    if (currentRoleSlug === 'business_owner' || currentRoleSlug === 'super_admin') {
+      if (data.isActive === false || data.roleId) {
+        throw new AppError('Biznes egasi hisobini cheklash yoki rolini o‘zgartirish mumkin emas', 403);
+      }
     }
 
     const updateFields: any = {};
     if (data.firstName) updateFields.firstName = data.firstName;
     if (data.lastName !== undefined) updateFields.lastName = data.lastName;
     if (data.phone !== undefined) updateFields.phone = data.phone;
-    if (data.roleId) updateFields.roleId = data.roleId;
-    if (data.branchId !== undefined) updateFields.branchId = data.branchId || null;
+    if (data.roleId) {
+      const targetRole = await Role.findByPk(data.roleId);
+      if (!targetRole || !ASSIGNABLE_ROLES.includes(targetRole.slug)) {
+        throw new AppError('Ushbu tizim rolini biriktirish taqiqlangan', 403);
+      }
+      updateFields.roleId = data.roleId;
+    }
+    if (data.branchId !== undefined) {
+      if (data.branchId) {
+        const branch = await Branch.findOne({ where: { id: data.branchId, businessId } });
+        if (!branch) {
+          throw new AppError('Filial ushbu biznesga tegishli emas yoki topilmadi', 400);
+        }
+        updateFields.branchId = data.branchId;
+      } else {
+        updateFields.branchId = null;
+      }
+    }
     if (data.isActive !== undefined) updateFields.isActive = data.isActive;
 
     if (data.password) {
@@ -130,10 +170,19 @@ export class EmployeeService {
    * Deactivate employee
    */
   static async delete(id: string, businessId: string) {
-    const employee = await User.findOne({ where: { id, businessId } });
+    const employee = await User.findOne({
+      where: { id, businessId },
+      include: [{ model: Role, as: 'role', attributes: ['id', 'slug'] }],
+    });
     if (!employee) {
       throw new AppError('Xodim topilmadi', 404);
     }
+
+    const currentRoleSlug = (employee as any).role?.slug;
+    if (currentRoleSlug === 'business_owner' || currentRoleSlug === 'super_admin') {
+      throw new AppError('Biznes egasi hisobini cheklash yoki o‘chirish mumkin emas', 403);
+    }
+
     await employee.update({ isActive: false });
     return { success: true, message: 'Xodim faoliyati to‘xtatildi' };
   }

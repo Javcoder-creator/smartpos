@@ -171,12 +171,15 @@ export class ShiftService {
 
     sales.forEach((s) => {
       totalSalesAmount += Number(s.totalAmount);
+      let saleCashGross = 0;
       s.payments?.forEach((p) => {
         const amt = Number(p.amount);
-        if (p.method === 'cash') totalCashSales += amt;
+        if (p.method === 'cash') saleCashGross += amt;
         else if (p.method === 'card') totalCardSales += amt;
         else totalOtherSales += amt;
       });
+      // Deduct returned change once per sale so cash drawer matches net cash retained
+      totalCashSales += Math.max(0, saleCashGross - Number(s.changeAmount || 0));
     });
 
     const expectedCashInDrawer =

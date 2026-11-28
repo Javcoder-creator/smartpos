@@ -21,9 +21,12 @@ import { Modal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/Card';
 import { Skeleton, EmptyState } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
+import { useAuthStore } from '@/store/authStore';
 
 export const ProductsPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const isCashier = user?.role === 'cashier';
 
   // Filters & State
   const [search, setSearch] = useState('');
@@ -220,34 +223,36 @@ export const ProductsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExport}
-            leftIcon={<Download className="w-4 h-4 text-emerald-600" />}
-          >
-            Excel Eksport
-          </Button>
+        {!isCashier && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              leftIcon={<Download className="w-4 h-4 text-emerald-600" />}
+            >
+              Excel Eksport
+            </Button>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsImportOpen(true)}
-            leftIcon={<Upload className="w-4 h-4 text-blue-600" />}
-          >
-            Excel Import
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportOpen(true)}
+              leftIcon={<Upload className="w-4 h-4 text-blue-600" />}
+            >
+              Excel Import
+            </Button>
 
-          <Button
-            variant="accent"
-            size="sm"
-            onClick={() => setIsCreateOpen(true)}
-            leftIcon={<Plus className="w-4 h-4" />}
-          >
-            Yangi tovar
-          </Button>
-        </div>
+            <Button
+              variant="accent"
+              size="sm"
+              onClick={() => setIsCreateOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+            >
+              Yangi tovar
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Filters Bar */}
@@ -318,9 +323,11 @@ export const ProductsPage: React.FC = () => {
             title="Tovarlar topilmadi"
             description="Qidiruv parametrlari bo‘yicha mahsulot topilmadi yoki hali mahsulotlar kiritilmagan."
             action={
-              <Button variant="accent" size="sm" onClick={() => setIsCreateOpen(true)} leftIcon={<Plus className="w-4 h-4" />}>
-                Birinchi tovarni qo‘shish
-              </Button>
+              !isCashier ? (
+                <Button variant="accent" size="sm" onClick={() => setIsCreateOpen(true)} leftIcon={<Plus className="w-4 h-4" />}>
+                  Birinchi tovarni qo‘shish
+                </Button>
+              ) : undefined
             }
           />
         ) : (
@@ -331,11 +338,11 @@ export const ProductsPage: React.FC = () => {
                   <th className="py-3.5 px-4">Mahsulot</th>
                   <th className="py-3.5 px-4">Shtrix-kod & SKU</th>
                   <th className="py-3.5 px-4">Kategoriya / Brend</th>
-                  <th className="py-3.5 px-4 text-right">Xarid narxi</th>
+                  {!isCashier && <th className="py-3.5 px-4 text-right">Xarid narxi</th>}
                   <th className="py-3.5 px-4 text-right">Sotish narxi</th>
                   <th className="py-3.5 px-4 text-center">Birligi</th>
                   <th className="py-3.5 px-4 text-center">Holat</th>
-                  <th className="py-3.5 px-4 text-right">Amallar</th>
+                  {!isCashier && <th className="py-3.5 px-4 text-right">Amallar</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -369,9 +376,11 @@ export const ProductsPage: React.FC = () => {
                         <p className="font-medium text-gray-800">{p.category?.name || '—'}</p>
                         <p className="text-[11px] text-gray-400">{p.brand?.name || ''}</p>
                       </td>
-                      <td className="py-3.5 px-4 text-right text-gray-600 font-medium">
-                        {formatUZS(Number(p.purchasePrice))}
-                      </td>
+                      {!isCashier && (
+                        <td className="py-3.5 px-4 text-right text-gray-600 font-medium">
+                          {formatUZS(Number(p.purchasePrice ?? 0))}
+                        </td>
+                      )}
                       <td className="py-3.5 px-4 text-right">
                         <span className="font-bold text-emerald-600">
                           {formatUZS(Number(p.sellingPrice))}
@@ -392,28 +401,30 @@ export const ProductsPage: React.FC = () => {
                           {p.isActive ? 'Faol' : 'Nofaol'}
                         </Badge>
                       </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setEditingProduct(p)}
-                            title="Tahrirlash"
-                            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (window.confirm('Haqiqatan ham ushbu mahsulotni arxivlamoqchimisiz?')) {
-                                deleteMutation.mutate(p.id);
-                              }
-                            }}
-                            title="Arxivlash"
-                            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                      {!isCashier && (
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setEditingProduct(p)}
+                              title="Tahrirlash"
+                              className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (window.confirm('Haqiqatan ham ushbu mahsulotni arxivlamoqchimisiz?')) {
+                                  deleteMutation.mutate(p.id);
+                                }
+                              }}
+                              title="Arxivlash"
+                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

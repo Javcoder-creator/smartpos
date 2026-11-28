@@ -20,7 +20,13 @@ router.post('/click', async (req: Request, res: Response) => {
 // Soliq OFD Fiscal receipt query
 router.get('/fiscal/:saleId', async (req: Request, res: Response) => {
   const receipt = await FiscalService.buildReceiptPayload(String(req.params.saleId));
-  res.json({ success: true, data: receipt });
+  if (!receipt) {
+    return res.status(404).json({
+      success: false,
+      error: { message: 'Chek topilmadi', statusCode: 404 },
+    });
+  }
+  return res.json({ success: true, data: receipt });
 });
 
 export default router;

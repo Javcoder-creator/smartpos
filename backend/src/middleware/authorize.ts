@@ -2,6 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/AppError';
 import { Role, Permission } from '../database/models';
 
+const PERM_CACHE_TTL_MS = 30 * 1000;
+const rolePermCache = new Map<string, { perms: Set<string>; expiresAt: number }>();
+
+export const clearPermissionCache = (): void => {
+  rolePermCache.clear();
+};
+
 export const authorize = (...allowedRoles: string[]) => {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
@@ -34,19 +41,31 @@ export const requirePermission = (permissionSlug: string) => {
         return next();
       }
 
-      const role = await Role.findOne({
-        where: { slug: req.user.role },
-        include: [
-          {
-            model: Permission,
-            as: 'permissions',
-            where: { slug: permissionSlug },
-            required: true,
-          },
-        ],
-      });
+      const roleSlug = req.user.role;
+      const now = Date.now();
+      let cached = rolePermCache.get(roleSlug);
 
-      if (!role) {
+      if (!cached || now >= cached.expiresAt) {
+        const role = await Role.findOne({
+          where: { slug: roleSlug },
+          include: [
+            {
+              model: Permission,
+              as: 'permissions',
+              attributes: ['slug'],
+              through: { attributes: [] },
+            },
+          ],
+        });
+
+        const permSlugs = new Set<string>(
+          ((role as any)?.permissions || []).map((p: any) => String(p.slug))
+        );
+        cached = { perms: permSlugs, expiresAt: now + PERM_CACHE_TTL_MS };
+        rolePermCache.set(roleSlug, cached);
+      }
+
+      if (!cached.perms.has(permissionSlug)) {
         return next(
           new AppError(`Forbidden: Missing required permission '${permissionSlug}'`, 403)
         );

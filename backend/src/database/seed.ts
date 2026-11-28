@@ -12,6 +12,7 @@ import {
   Subscription,
   User,
 } from './models';
+import { clearPermissionCache } from '../middleware/authorize';
 
 export async function runSeeds() {
   console.log('🌱 Starting database seeding...');
@@ -99,12 +100,14 @@ export async function runSeeds() {
 
   // 3. Role Permissions mapping
   const ownerRole = roleMap.get('business_owner');
+  const adminRole = roleMap.get('administrator');
+  const managerRole = roleMap.get('manager');
   const cashierRole = roleMap.get('cashier');
   const warehouseRole = roleMap.get('warehouse_manager');
   const accountantRole = roleMap.get('accountant');
   const superAdminRole = roleMap.get('super_admin');
 
-  // Super admin and business owner get all permissions
+  // Super admin, business owner, and administrator get all store permissions
   for (const perm of permissionList) {
     if (superAdminRole) {
       await RolePermission.findOrCreate({
@@ -116,6 +119,39 @@ export async function runSeeds() {
       await RolePermission.findOrCreate({
         where: { roleId: ownerRole.id, permissionId: perm.id },
         defaults: { id: uuidv4(), roleId: ownerRole.id, permissionId: perm.id },
+      });
+    }
+    if (adminRole) {
+      await RolePermission.findOrCreate({
+        where: { roleId: adminRole.id, permissionId: perm.id },
+        defaults: { id: uuidv4(), roleId: adminRole.id, permissionId: perm.id },
+      });
+    }
+  }
+
+  // Manager permissions
+  const managerPermSlugs = [
+    'products.read',
+    'sales.read',
+    'sales.create',
+    'sales.cancel',
+    'sales.return',
+    'inventory.read',
+    'inventory.transfer',
+    'inventory.count',
+    'purchases.read',
+    'customers.read',
+    'customers.create',
+    'customers.update',
+    'suppliers.read',
+    'reports.read',
+    'employees.read',
+  ];
+  for (const perm of permissionList.filter(p => managerPermSlugs.includes(p.slug))) {
+    if (managerRole) {
+      await RolePermission.findOrCreate({
+        where: { roleId: managerRole.id, permissionId: perm.id },
+        defaults: { id: uuidv4(), roleId: managerRole.id, permissionId: perm.id },
       });
     }
   }
@@ -152,6 +188,7 @@ export async function runSeeds() {
       });
     }
   }
+  clearPermissionCache();
   console.log('✅ Role permissions mapped');
 
   // 4. Subscription Plans

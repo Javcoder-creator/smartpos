@@ -87,6 +87,7 @@ async function runPhase5Tests() {
         sellingPrice: 300000,
         costPrice: 200000,
         unit: 'dona',
+        allowNegativeStock: true,
         barcode: `SW${Date.now()}`,
       });
     const product = prodRes.body.data;

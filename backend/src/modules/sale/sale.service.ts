@@ -60,7 +60,7 @@ export class SaleService {
   /**
    * Process Checkout / Complete Sale
    */
-  static async checkout(businessId: string, userId: string, data: CheckoutInput) {
+  static async checkout(businessId: string, userId: string, data: CheckoutInput, userRole?: string) {
     if (!data.items || data.items.length === 0) {
       throw new AppError('Savatchada kamida bitta mahsulot bo‘lishi kerak', 400);
     }
@@ -69,9 +69,24 @@ export class SaleService {
       throw new AppError('Filial tanlanishi shart', 400);
     }
 
-    // Determine target warehouse
+    // Verify branch belongs to this tenant
+    const branch = await Branch.findOne({
+      where: { id: data.branchId, businessId, isActive: true },
+    });
+    if (!branch) {
+      throw new AppError('Filial topilmadi', 404);
+    }
+
+    // Determine and verify target warehouse belongs to this tenant
     let warehouseId = data.warehouseId;
-    if (!warehouseId) {
+    if (warehouseId) {
+      const wh = await Warehouse.findOne({
+        where: { id: warehouseId, businessId, isActive: true },
+      });
+      if (!wh) {
+        throw new AppError('Ombor topilmadi', 404);
+      }
+    } else {
       const defaultWarehouse = await Warehouse.findOne({
         where: { businessId, branchId: data.branchId, isActive: true },
         order: [['isDefault', 'DESC']],
@@ -82,106 +97,196 @@ export class SaleService {
       warehouseId = defaultWarehouse.id;
     }
 
+    // Verify customer belongs to this tenant if specified
+    if (data.customerId) {
+      const customerExists = await Customer.findOne({
+        where: { id: data.customerId, businessId, isActive: true },
+      });
+      if (!customerExists) {
+        throw new AppError('Mijoz topilmadi', 404);
+      }
+    }
+
+    // Validate top-level numeric inputs
+    if (data.discountAmount !== undefined && (!Number.isFinite(Number(data.discountAmount)) || Number(data.discountAmount) < 0)) {
+      throw new AppError('Chegirma summasi manfiy bo‘lishi mumkin emas', 400);
+    }
+    if (
+      data.discountPercent !== undefined &&
+      (!Number.isFinite(Number(data.discountPercent)) || Number(data.discountPercent) < 0 || Number(data.discountPercent) > 100)
+    ) {
+      throw new AppError('Chegirma foizi 0 dan 100 gacha bo‘lishi kerak', 400);
+    }
+
+    const paymentsList = data.payments || [];
+    for (const p of paymentsList) {
+      const amt = Number(p.amount);
+      if (!Number.isFinite(amt) || amt < 0) {
+        throw new AppError('To‘lov summasi manfiy bo‘lishi mumkin emas', 400);
+      }
+    }
+
     // Determine active cashier shift
     let shiftId = data.shiftId;
-    if (!shiftId) {
+    if (shiftId) {
+      const shiftExists = await CashierShift.findOne({
+        where: { id: shiftId, businessId, status: 'open' },
+      });
+      if (!shiftExists) {
+        throw new AppError('Faol kassa smenasi topilmadi', 404);
+      }
+    } else {
       const activeShift = await ShiftService.getCurrentShift(userId, businessId);
       if (activeShift) {
         shiftId = activeShift.id;
       }
     }
 
-    // Fetch and validate products
-    const productIds = data.items.map((it) => it.productId);
-    const products = await Product.findAll({
-      where: {
-        id: { [Op.in]: productIds },
-        businessId,
-        isActive: true,
-      },
-    });
-
-    const productMap = new Map<string, Product>();
-    products.forEach((p) => productMap.set(p.id, p));
-
+    // Validate item quantities & prices before entering transaction
+    const qtyByProduct = new Map<string, number>();
     for (const item of data.items) {
-      const prod = productMap.get(item.productId);
-      if (!prod) {
-        throw new AppError(`Mahsulot topilmadi yoki faol emas (ID: ${item.productId})`, 404);
+      const qty = Number(item.quantity);
+      if (!item.productId || !Number.isFinite(qty) || qty <= 0) {
+        throw new AppError('Mahsulot miqdori musbat bo‘lishi kerak', 400);
       }
-      if (item.quantity <= 0) {
-        throw new AppError(`"${prod.name}" uchun miqdor musbat bo‘lishi kerak`, 400);
+      if (item.discountAmount !== undefined && (!Number.isFinite(Number(item.discountAmount)) || Number(item.discountAmount) < 0)) {
+        throw new AppError('Mahsulot chegirmasi manfiy bo‘lishi mumkin emas', 400);
       }
+      if (item.unitPrice !== undefined && (!Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0)) {
+        throw new AppError('Mahsulot narxi manfiy bo‘lishi mumkin emas', 400);
+      }
+      qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) || 0) + qty);
     }
 
-    // Calculate line items
-    let calculatedSubtotal = 0;
-    const preparedItems: Array<{
-      id: string;
-      productId: string;
-      variantId?: string;
-      quantity: number;
-      unitPrice: number;
-      purchasePrice: number;
-      discountAmount: number;
-      totalPrice: number;
-      unit: string;
-    }> = [];
+    const sortedProductIds = Array.from(qtyByProduct.keys()).sort();
 
-    for (const item of data.items) {
-      const prod = productMap.get(item.productId)!;
-      const unitPrice =
-        item.unitPrice !== undefined ? Number(item.unitPrice) : Number(prod.sellingPrice);
-      const purchasePrice = Number(prod.purchasePrice ?? (prod as any).costPrice) || 0;
-      const itemDiscount = Number(item.discountAmount) || 0;
-      const lineTotal = Math.max(0, item.quantity * unitPrice - itemDiscount);
-
-      calculatedSubtotal += lineTotal;
-
-      preparedItems.push({
-        id: uuidv4(),
-        productId: prod.id,
-        variantId: item.variantId,
-        quantity: item.quantity,
-        unitPrice,
-        purchasePrice,
-        discountAmount: itemDiscount,
-        totalPrice: lineTotal,
-        unit: prod.unit || 'dona',
-      });
-    }
-
-    // Calculate global discounts and final totals
-    let globalDiscount = Number(data.discountAmount) || 0;
-    if (data.discountPercent && data.discountPercent > 0) {
-      globalDiscount += (calculatedSubtotal * data.discountPercent) / 100;
-    }
-
-    const totalAmount = Math.max(0, calculatedSubtotal - globalDiscount);
-
-    // Sum payments
-    const paymentsList = data.payments || [];
-    let totalPaid = paymentsList.reduce((acc, p) => acc + Number(p.amount), 0);
-
-    let changeAmount = 0;
-    let debtAmount = 0;
-
-    if (totalPaid >= totalAmount) {
-      changeAmount = totalPaid - totalAmount;
-    } else {
-      debtAmount = totalAmount - totalPaid;
-    }
-
-    // Check credit / debt sale rule
-    if (debtAmount > 0 && !data.customerId) {
-      throw new AppError('Qarz (nasiya) savdoni amalga oshirish uchun mijoz tanlanishi shart', 400);
-    }
-
-    const saleId = uuidv4();
-    const saleNumber = this.generateSaleNumber();
-
-    // Execute atomic transaction
+    // Execute atomic transaction with row-level lock on products
     return await sequelize.transaction(async (t) => {
+      const products = await Product.findAll({
+        where: {
+          id: { [Op.in]: sortedProductIds },
+          businessId,
+          isActive: true,
+        },
+        order: [['id', 'ASC']],
+        lock: t.LOCK.UPDATE,
+        transaction: t,
+      });
+
+      const productMap = new Map<string, Product>();
+      products.forEach((p) => productMap.set(p.id, p));
+
+      for (const pid of sortedProductIds) {
+        const prod = productMap.get(pid);
+        if (!prod) {
+          throw new AppError(`Mahsulot topilmadi yoki faol emas (ID: ${pid})`, 404);
+        }
+      }
+
+      // Check aggregated warehouse stock under lock and track running stock per product
+      const runningStockMap = new Map<string, number>();
+      for (const pid of sortedProductIds) {
+        const prod = productMap.get(pid)!;
+        const currentStock =
+          Number(
+            await StockMovement.sum('quantity', {
+              where: { businessId, productId: pid, warehouseId },
+              transaction: t,
+            })
+          ) || 0;
+        runningStockMap.set(pid, currentStock);
+
+        const requestedTotal = qtyByProduct.get(pid) || 0;
+        if (prod.trackInventory !== false && !prod.allowNegativeStock && currentStock < requestedTotal) {
+          throw new AppError(
+            `"${prod.name}" uchun omborda yetarli qoldiq mavjud emas (Mavjud: ${currentStock}, so‘ralgan: ${requestedTotal})`,
+            400
+          );
+        }
+      }
+
+      // Calculate line items & enforce cashier pricing rules
+      let grossItemValue = 0;
+      let totalItemDiscounts = 0;
+      let calculatedSubtotal = 0;
+      const preparedItems: Array<{
+        id: string;
+        productId: string;
+        variantId?: string;
+        quantity: number;
+        unitPrice: number;
+        purchasePrice: number;
+        discountAmount: number;
+        totalPrice: number;
+        unit: string;
+      }> = [];
+
+      for (const item of data.items) {
+        const prod = productMap.get(item.productId)!;
+        const sellingPrice = Number(prod.sellingPrice);
+        const unitPrice = item.unitPrice !== undefined ? Number(item.unitPrice) : sellingPrice;
+
+        if (userRole === 'cashier' && item.unitPrice !== undefined && unitPrice < sellingPrice) {
+          throw new AppError('Kassir belgilangan sotish narxidan past narxda sota olmaydi', 403);
+        }
+
+        const purchasePrice = Number(prod.purchasePrice ?? (prod as any).costPrice) || 0;
+        const itemDiscount = Number(item.discountAmount) || 0;
+        const lineGross = Number(item.quantity) * unitPrice;
+        const lineTotal = Math.max(0, lineGross - itemDiscount);
+
+        grossItemValue += lineGross;
+        totalItemDiscounts += itemDiscount;
+        calculatedSubtotal += lineTotal;
+
+        preparedItems.push({
+          id: uuidv4(),
+          productId: prod.id,
+          variantId: item.variantId,
+          quantity: Number(item.quantity),
+          unitPrice,
+          purchasePrice,
+          discountAmount: itemDiscount,
+          totalPrice: lineTotal,
+          unit: prod.unit || 'dona',
+        });
+      }
+
+      // Calculate global discounts and final totals
+      let globalDiscount = Number(data.discountAmount) || 0;
+      if (data.discountPercent && data.discountPercent > 0) {
+        if (userRole === 'cashier' && Number(data.discountPercent) > 20) {
+          throw new AppError('Kassir 20% dan ortiq chegirma bera olmaydi', 403);
+        }
+        globalDiscount += (calculatedSubtotal * Number(data.discountPercent)) / 100;
+      }
+
+      if (userRole === 'cashier' && grossItemValue > 0 && globalDiscount + totalItemDiscounts > grossItemValue * 0.2 + 0.01) {
+        throw new AppError('Kassir 20% dan ortiq chegirma bera olmaydi', 403);
+      }
+
+      const totalAmount = Math.max(0, calculatedSubtotal - globalDiscount);
+
+      // Sum payments
+      const totalPaid = paymentsList.reduce((acc, p) => acc + Number(p.amount), 0);
+
+      let changeAmount = 0;
+      let debtAmount = 0;
+
+      if (totalPaid >= totalAmount) {
+        changeAmount = totalPaid - totalAmount;
+      } else {
+        debtAmount = totalAmount - totalPaid;
+      }
+
+      // Check credit / debt sale rule
+      if (debtAmount > 0 && !data.customerId) {
+        throw new AppError('Qarz (nasiya) savdoni amalga oshirish uchun mijoz tanlanishi shart', 400);
+      }
+
+      const saleId = uuidv4();
+      const saleNumber = this.generateSaleNumber();
+
       // 1. Create Sale record
       const sale = await Sale.create(
         {
@@ -194,7 +299,7 @@ export class SaleService {
           saleNumber,
           subtotal: calculatedSubtotal,
           discountAmount: globalDiscount,
-          discountPercent: data.discountPercent || 0,
+          discountPercent: Number(data.discountPercent) || 0,
           taxAmount: 0,
           totalAmount,
           paidAmount: Math.min(totalPaid, totalAmount),
@@ -207,7 +312,7 @@ export class SaleService {
         { transaction: t }
       );
 
-      // 2. Create Sale Items
+      // 2. Create Sale Items & Deduct Stock
       for (const item of preparedItems) {
         await SaleItem.create(
           {
@@ -226,6 +331,10 @@ export class SaleService {
           { transaction: t }
         );
 
+        const prevQty = runningStockMap.get(item.productId) ?? 0;
+        const nextQty = prevQty - Math.abs(item.quantity);
+        runningStockMap.set(item.productId, nextQty);
+
         // 3. Record Stock Movement (Inventory Deduction)
         await StockMovement.create(
           {
@@ -237,6 +346,8 @@ export class SaleService {
             userId,
             type: 'sale_out',
             quantity: -Math.abs(item.quantity),
+            previousQty: prevQty,
+            currentQty: nextQty,
             unitCost: item.purchasePrice,
             referenceType: 'sale',
             referenceId: saleId,
@@ -248,13 +359,13 @@ export class SaleService {
 
       // 4. Create Payment records
       for (const p of paymentsList) {
-        if (p.amount > 0) {
+        if (Number(p.amount) > 0) {
           await Payment.create(
             {
               id: uuidv4(),
               businessId,
               saleId,
-              amount: p.amount,
+              amount: Number(p.amount),
               method: p.method,
               reference: p.reference,
               receivedAt: new Date(),
@@ -443,32 +554,104 @@ export class SaleService {
       refundMethod?: 'cash' | 'card';
     }
   ) {
-    const sale = await Sale.findOne({
-      where: { id: saleId, businessId },
-      include: [
-        { model: SaleItem, as: 'items', include: [{ model: Product, as: 'product' }] },
-        { model: Branch, as: 'branch', include: [{ model: Warehouse, as: 'warehouses' }] },
-      ],
-    });
-
-    if (!sale) {
-      throw new AppError('Sotuv hujjati topilmadi', 404);
+    if (!Array.isArray(data.items) || data.items.length === 0) {
+      throw new AppError('Qaytarish uchun kamida bitta mahsulot tanlanishi shart', 400);
     }
-
-    if (sale.status === 'cancelled') {
-      throw new AppError('Bekor qilingan chekni qaytarib bo‘lmaydi', 400);
-    }
-
-    const defaultWarehouse = sale.branch?.warehouses?.[0];
-    if (!defaultWarehouse) {
-      throw new AppError('Omborxona topilmadi', 400);
-    }
-
-    let returnTotal = 0;
-    const returnNumber = `RET-${Date.now().toString().slice(-6)}`;
-    const returnId = uuidv4();
 
     return await sequelize.transaction(async (t) => {
+      // Lock Sale row without outer-join includes (PostgreSQL FOR UPDATE constraint)
+      const sale = await Sale.findOne({
+        where: { id: saleId, businessId },
+        lock: t.LOCK.UPDATE,
+        transaction: t,
+      });
+
+      if (!sale) {
+        throw new AppError('Sotuv hujjati topilmadi', 404);
+      }
+
+      if (sale.status === 'cancelled' || sale.status === 'held') {
+        throw new AppError('Bekor qilingan yoki kechiktirilgan chekni qaytarib bo‘lmaydi', 400);
+      }
+
+      const saleItems = await SaleItem.findAll({
+        where: { saleId: sale.id, businessId },
+        transaction: t,
+      });
+
+      if (saleItems.length === 0) {
+        throw new AppError('Chek tarkibida mahsulot topilmadi', 400);
+      }
+
+      const defaultWarehouse = await Warehouse.findOne({
+        where: { businessId, branchId: sale.branchId, isActive: true },
+        order: [['isDefault', 'DESC']],
+        transaction: t,
+      });
+      if (!defaultWarehouse) {
+        throw new AppError('Omborxona topilmadi', 400);
+      }
+
+      // Compute already-returned quantities per saleItemId
+      const existingReturnItems = await ReturnItem.findAll({
+        where: {
+          businessId,
+          saleItemId: { [Op.in]: saleItems.map((it) => it.id) },
+        },
+        transaction: t,
+      });
+
+      const returnedByItem = new Map<string, number>();
+      let alreadyReturnedTotalQty = 0;
+      for (const ri of existingReturnItems) {
+        const q = Number(ri.quantity) || 0;
+        if (ri.saleItemId) {
+          returnedByItem.set(ri.saleItemId, (returnedByItem.get(ri.saleItemId) || 0) + q);
+        }
+        alreadyReturnedTotalQty += q;
+      }
+
+      const totalSoldQty = saleItems.reduce((sum, it) => sum + Number(it.quantity), 0);
+
+      let returnTotal = 0;
+      let currentReturnTotalQty = 0;
+      const returnNumber = `RET-${Date.now().toString().slice(-6)}`;
+      const returnId = uuidv4();
+
+      // Pre-validate every requested return line before inserting rows
+      const validatedLines: Array<{ saleItem: SaleItem; returnQty: number; itemRefund: number }> = [];
+      const pendingQtyInRequest = new Map<string, number>();
+
+      for (const reqItem of data.items) {
+        const saleItem = saleItems.find((it) => it.id === reqItem.itemId);
+        if (!saleItem) {
+          throw new AppError('Chekda bunday mahsulot qatori topilmadi', 400);
+        }
+
+        const reqQty = Number(reqItem.quantity);
+        if (!Number.isFinite(reqQty) || reqQty <= 0) {
+          throw new AppError('Qaytarish miqdori musbat bo‘lishi kerak', 400);
+        }
+
+        const prior = (returnedByItem.get(saleItem.id) || 0) + (pendingQtyInRequest.get(saleItem.id) || 0);
+        const remainingQty = Number(saleItem.quantity) - prior;
+
+        if (reqQty > remainingQty + 0.0001) {
+          throw new AppError('Qaytarish miqdori chekdagi qolgan miqdordan oshib ketdi yoki allaqachon qaytarilgan', 400);
+        }
+
+        pendingQtyInRequest.set(saleItem.id, (pendingQtyInRequest.get(saleItem.id) || 0) + reqQty);
+        const itemRefund = reqQty * Number(saleItem.unitPrice);
+        returnTotal += itemRefund;
+        currentReturnTotalQty += reqQty;
+
+        validatedLines.push({ saleItem, returnQty: reqQty, itemRefund });
+      }
+
+      if (validatedLines.length === 0) {
+        throw new AppError('Qaytarish uchun yaroqli mahsulot topilmadi', 400);
+      }
+
       // 1. Create Return record
       const returnRecord = await Return.create(
         {
@@ -477,21 +660,16 @@ export class SaleService {
           saleId: sale.id,
           userId,
           returnNumber,
-          totalAmount: 0, // will update below
+          totalAmount: returnTotal,
           reason: data.reason || 'Mijoz tomonidan qaytarildi',
           status: 'completed',
         },
         { transaction: t }
       );
 
-      // 2. Process return items
-      for (const reqItem of data.items) {
-        const saleItem = sale.items?.find((it) => it.id === reqItem.itemId);
-        if (!saleItem) continue;
-
-        const returnQty = Math.min(Number(reqItem.quantity), Number(saleItem.quantity));
-        const itemRefund = returnQty * Number(saleItem.unitPrice);
-        returnTotal += itemRefund;
+      // 2. Process return items & restore stock
+      for (const line of validatedLines) {
+        const { saleItem, returnQty, itemRefund } = line;
 
         await ReturnItem.create(
           {
@@ -507,7 +685,14 @@ export class SaleService {
           { transaction: t }
         );
 
-        // Restore stock to warehouse
+        const prevQty =
+          Number(
+            await StockMovement.sum('quantity', {
+              where: { businessId, productId: saleItem.productId, warehouseId: defaultWarehouse.id },
+              transaction: t,
+            })
+          ) || 0;
+
         await StockMovement.create(
           {
             id: uuidv4(),
@@ -518,6 +703,8 @@ export class SaleService {
             userId,
             type: 'return_in',
             quantity: Math.abs(returnQty),
+            previousQty: prevQty,
+            currentQty: prevQty + Math.abs(returnQty),
             unitCost: Number(saleItem.purchasePrice),
             referenceType: 'return',
             referenceId: returnId,
@@ -527,14 +714,31 @@ export class SaleService {
         );
       }
 
-      await returnRecord.update({ totalAmount: returnTotal }, { transaction: t });
+      // 3. Only mark sale as 'returned' once total returned quantity covers total sold quantity
+      if (alreadyReturnedTotalQty + currentReturnTotalQty >= totalSoldQty - 0.0001) {
+        await sale.update({ status: 'returned' }, { transaction: t });
+      }
 
-      // Update sale status
-      await sale.update({ status: 'returned' }, { transaction: t });
+      // 4. Increment CashierShift.totalReturns if sale belonged to a shift
+      if (sale.shiftId) {
+        const shift = await CashierShift.findOne({
+          where: { id: sale.shiftId, businessId },
+          transaction: t,
+        });
+        if (shift) {
+          await shift.update(
+            { totalReturns: Number(shift.totalReturns) + returnTotal },
+            { transaction: t }
+          );
+        }
+      }
 
-      // Adjust customer debt if sale had debt
+      // 5. Adjust customer debt if sale had debt
       if (sale.customerId && Number(sale.debtAmount) > 0) {
-        const customer = await Customer.findByPk(sale.customerId, { transaction: t });
+        const customer = await Customer.findOne({
+          where: { id: sale.customerId, businessId },
+          transaction: t,
+        });
         if (customer) {
           const debtReduction = Math.min(Number(sale.debtAmount), returnTotal);
           await customer.update(

@@ -35,20 +35,24 @@ export const Sidebar: React.FC = () => {
     navigate('/login');
   };
 
-  const navItems = [
-    { label: t('sidebar.dashboard'), path: '/dashboard', icon: LayoutDashboard },
-    { label: t('sidebar.pos'), path: '/pos', icon: ShoppingCart, highlight: true },
-    { label: t('sidebar.products'), path: '/products', icon: Package },
-    { label: t('sidebar.inventory'), path: '/inventory', icon: Warehouse },
-    { label: t('sidebar.purchases'), path: '/purchases', icon: Truck },
-    { label: t('sidebar.customers'), path: '/customers', icon: Users },
-    { label: t('sidebar.sales'), path: '/sales', icon: Receipt },
-    { label: t('sidebar.finance'), path: '/finance', icon: Wallet },
-    { label: t('sidebar.reports'), path: '/reports', icon: BarChart3 },
-    { label: t('sidebar.employees'), path: '/employees', icon: UserCheck },
-    { label: t('sidebar.branches'), path: '/branches', icon: Store },
-    { label: t('sidebar.settings'), path: '/settings', icon: Settings },
+  const allNavItems: Array<{ label: string; path: string; icon: any; highlight?: boolean; roles?: string[] }> = [
+    { label: t('sidebar.dashboard'), path: '/dashboard', icon: LayoutDashboard, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'warehouse_manager', 'accountant'] },
+    { label: t('sidebar.pos'), path: '/pos', icon: ShoppingCart, highlight: true, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'cashier'] },
+    { label: t('sidebar.products'), path: '/products', icon: Package, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'cashier', 'warehouse_manager'] },
+    { label: t('sidebar.inventory'), path: '/inventory', icon: Warehouse, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'warehouse_manager'] },
+    { label: t('sidebar.purchases'), path: '/purchases', icon: Truck, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'warehouse_manager', 'accountant'] },
+    { label: t('sidebar.customers'), path: '/customers', icon: Users, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'cashier', 'accountant'] },
+    { label: t('sidebar.sales'), path: '/sales', icon: Receipt, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'cashier', 'accountant'] },
+    { label: t('sidebar.finance'), path: '/finance', icon: Wallet, roles: ['super_admin', 'business_owner', 'administrator', 'accountant'] },
+    { label: t('sidebar.reports'), path: '/reports', icon: BarChart3, roles: ['super_admin', 'business_owner', 'administrator', 'manager', 'accountant'] },
+    { label: t('sidebar.employees'), path: '/employees', icon: UserCheck, roles: ['super_admin', 'business_owner', 'administrator', 'manager'] },
+    { label: t('sidebar.branches'), path: '/branches', icon: Store, roles: ['super_admin', 'business_owner', 'administrator', 'manager'] },
+    { label: t('sidebar.settings'), path: '/settings', icon: Settings, roles: ['super_admin', 'business_owner', 'administrator'] },
   ];
+
+  const navItems = user?.role
+    ? allNavItems.filter((item) => !item.roles || item.roles.includes(user.role))
+    : allNavItems;
 
   if (user?.role === 'super_admin') {
     navItems.push({ label: t('sidebar.superAdmin'), path: '/admin', icon: ShieldCheck });

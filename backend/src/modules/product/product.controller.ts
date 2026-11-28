@@ -3,12 +3,27 @@ import { ProductService } from './product.service';
 import { sendSuccess } from '../../utils/response';
 import { AppError } from '../../utils/AppError';
 
+function sanitizeProductForRole(product: any, role?: string) {
+  if (!product || role !== 'cashier') return product;
+  const plain = typeof product.toJSON === 'function' ? product.toJSON() : { ...product };
+  delete plain.purchasePrice;
+  if (Array.isArray(plain.variants)) {
+    plain.variants = plain.variants.map((v: any) => {
+      const vc = { ...v };
+      delete vc.purchasePrice;
+      return vc;
+    });
+  }
+  return plain;
+}
+
 export class ProductController {
   static async list(req: Request, res: Response, next: NextFunction) {
     try {
       const businessId = req.businessId!;
       const result = await ProductService.list(businessId, req.query);
-      return sendSuccess(res, result.products, 'Mahsulotlar ro‘yxati', 200, result.meta as any);
+      const products = result.products.map((p) => sanitizeProductForRole(p, req.user?.role));
+      return sendSuccess(res, products, 'Mahsulotlar ro‘yxati', 200, result.meta as any);
     } catch (error) {
       next(error);
     }
@@ -18,7 +33,7 @@ export class ProductController {
     try {
       const businessId = req.businessId!;
       const product = await ProductService.getById(String(req.params.id), businessId);
-      return sendSuccess(res, product, 'Mahsulot ma’lumotlari');
+      return sendSuccess(res, sanitizeProductForRole(product, req.user?.role), 'Mahsulot ma’lumotlari');
     } catch (error) {
       next(error);
     }
@@ -32,7 +47,7 @@ export class ProductController {
         throw new AppError('Shtrix-kod talab qilinadi', 400);
       }
       const product = await ProductService.getByBarcode(barcode, businessId);
-      return sendSuccess(res, product, 'Shtrix-kod bo‘yicha mahsulot');
+      return sendSuccess(res, sanitizeProductForRole(product, req.user?.role), 'Shtrix-kod bo‘yicha mahsulot');
     } catch (error) {
       next(error);
     }
