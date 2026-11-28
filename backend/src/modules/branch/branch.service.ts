@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Branch, Warehouse, User } from '../../database/models';
 import { AppError } from '../../utils/AppError';
+import { SubscriptionService } from '../subscription/subscription.service';
 
 export class BranchService {
   static async list(businessId: string) {
@@ -33,6 +34,8 @@ export class BranchService {
     businessId: string,
     data: { name: string; address?: string; city?: string; phone?: string; email?: string; isMain?: boolean }
   ) {
+    await SubscriptionService.assertQuota(businessId, 'branches');
+
     // If isMain is true, unset other branches isMain
     if (data.isMain) {
       await Branch.update({ isMain: false }, { where: { businessId } });

@@ -30,6 +30,16 @@ async function runPhase3Tests() {
       });
     const token = regRes.body.data.tokens.accessToken;
 
+    // Upgrade to PRO plan to permit multiple warehouses
+    const plansRes = await request(app).get('/api/subscriptions/plans').set('Authorization', `Bearer ${token}`);
+    const proPlan = (plansRes.body.data || []).find((p: any) => p.slug === 'pro');
+    if (proPlan) {
+      await request(app)
+        .post('/api/subscriptions/upgrade')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ planId: proPlan.id, billingCycle: 'monthly' });
+    }
+
     // 2. Fetch default warehouse and branch
     const warehouseListRes = await request(app)
       .get('/api/warehouses')

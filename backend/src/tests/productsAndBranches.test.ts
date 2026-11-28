@@ -32,6 +32,16 @@ async function runPhase2Tests() {
     const token = regRes.body.data.tokens.accessToken;
     const businessId = regRes.body.data.business.id;
 
+    // Upgrade to PRO plan to permit multiple branches
+    const plansRes = await request(app).get('/api/subscriptions/plans').set('Authorization', `Bearer ${token}`);
+    const proPlan = (plansRes.body.data || []).find((p: any) => p.slug === 'pro');
+    if (proPlan) {
+      await request(app)
+        .post('/api/subscriptions/upgrade')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ planId: proPlan.id, billingCycle: 'monthly' });
+    }
+
     // 2. Branch Test: Create second branch
     const branchRes = await request(app)
       .post('/api/branches')

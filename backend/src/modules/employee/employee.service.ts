@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import { User, Role, Branch, Permission } from '../../database/models';
 import { AppError } from '../../utils/AppError';
+import { SubscriptionService } from '../subscription/subscription.service';
 
 const ASSIGNABLE_ROLES = ['administrator', 'manager', 'cashier', 'warehouse_manager', 'accountant'];
 
@@ -52,6 +53,8 @@ export class EmployeeService {
     if (!data.firstName || !data.email || !data.roleId) {
       throw new AppError('Ism, email va rol tanlanishi shart', 400);
     }
+
+    await SubscriptionService.assertQuota(businessId, 'cashiers');
 
     const targetRole = await Role.findByPk(data.roleId);
     if (!targetRole || !ASSIGNABLE_ROLES.includes(targetRole.slug)) {

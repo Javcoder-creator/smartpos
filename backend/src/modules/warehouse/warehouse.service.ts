@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Warehouse, Branch } from '../../database/models';
 import { AppError } from '../../utils/AppError';
+import { SubscriptionService } from '../subscription/subscription.service';
 
 export class WarehouseService {
   static async list(businessId: string, branchId?: string) {
@@ -30,6 +31,8 @@ export class WarehouseService {
     businessId: string,
     data: { name: string; branchId?: string; address?: string; isDefault?: boolean }
   ) {
+    await SubscriptionService.assertQuota(businessId, 'warehouses');
+
     if (data.isDefault) {
       await Warehouse.update({ isDefault: false }, { where: { businessId } });
     }

@@ -2,7 +2,7 @@ import request from 'supertest';
 import crypto from 'crypto';
 import app from '../app';
 import { runSeeds } from '../database/seed';
-import { Role, StockMovement, Sale } from '../database/models';
+import { Role, StockMovement, Sale, PaymentGatewayTransaction } from '../database/models';
 
 async function runComplexTests() {
   console.log('🔥 Starting Deep Adversarial, Concurrency, Security & Stress Tests...\n');
@@ -165,6 +165,32 @@ async function runComplexTests() {
     (rolesRes.body.data || []).forEach((r: any) => {
       roleBySlug[r.slug] = r.id;
     });
+
+    // Strict START plan quota enforcement check before upgrading Tenant A to PRO
+    const quotaBranchRes = await request(app)
+      .post('/api/branches')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'Blocked 2nd Branch' });
+    const quotaWhRes = await request(app)
+      .post('/api/warehouses')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'Blocked 2nd Warehouse', branchId: branchA.id });
+
+    assert(
+      quotaBranchRes.status === 403 && quotaWhRes.status === 403,
+      '2.1b START plan strictly blocks exceeding maxBranches (1) and maxWarehouses (1) with 403',
+      { quotaBranch: quotaBranchRes.status, quotaWh: quotaWhRes.status }
+    );
+
+    // Upgrade Tenant A to PRO plan so we can create all 5 role employees
+    const plansListA = await request(app).get('/api/subscriptions/plans').set('Authorization', `Bearer ${tokenA}`);
+    const proPlanA = (plansListA.body.data || []).find((p: any) => p.slug === 'pro');
+    if (proPlanA) {
+      await request(app)
+        .post('/api/subscriptions/upgrade')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ planId: proPlanA.id, billingCycle: 'monthly' });
+    }
 
     const ts = Date.now();
     const empSpecs = [
@@ -780,17 +806,25 @@ async function runComplexTests() {
       params: { id: pTxId },
     });
 
+    const persistedPaymeTx = await PaymentGatewayTransaction.findOne({
+      where: { provider: 'payme', providerTxId: pTxId },
+    });
+
     assert(
       pCreate1.body.result?.state === 1 &&
         pCreate2.body.result?.create_time === pCreate1.body.result?.create_time &&
         pCancel.body.result?.state === -1 &&
-        pPerformAfterCancel.body.error?.code === -31008,
-      '6.4 Payme state machine enforces Create idempotency, Cancel (-1) and rejects Perform after Cancel (-31008)',
+        pPerformAfterCancel.body.error?.code === -31008 &&
+        persistedPaymeTx !== null &&
+        persistedPaymeTx.state === -1 &&
+        persistedPaymeTx.reason === 3,
+      '6.4 Payme DB-persisted state machine enforces Create idempotency, Cancel (-1 in DB) and rejects Perform after Cancel (-31008)',
       {
         c1: pCreate1.body,
         c2: pCreate2.body,
         cancel: pCancel.body,
         perfAfterCancel: pPerformAfterCancel.body,
+        dbState: persistedPaymeTx?.state,
       }
     );
 

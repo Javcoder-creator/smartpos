@@ -1,26 +1,15 @@
-import { Sale } from '../../database/models';
+import { Op } from 'sequelize';
+import { v4 as uuidv4 } from 'uuid';
+import { Sale, PaymentGatewayTransaction } from '../../database/models';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isValidUuid = (val: unknown): val is string => typeof val === 'string' && UUID_REGEX.test(val.trim());
 
-interface PaymeTxRecord {
-  id: string;
-  saleId: string;
-  amount: number;
-  state: 1 | 2 | -1 | -2;
-  create_time: number;
-  perform_time: number;
-  cancel_time: number;
-  reason: number | null;
-}
-
 /**
- * Payme Merchant API (JSON-RPC 2.0)
+ * Payme Merchant API (JSON-RPC 2.0) — PostgreSQL-persisted state machine
  * Docs: https://developer.help.paycom.uz/metody-merchant-api
  */
 export class PaymeService {
-  private static transactions = new Map<string, PaymeTxRecord>();
-
   /**
    * Main JSON-RPC 2.0 Dispatcher
    */
@@ -67,7 +56,7 @@ export class PaymeService {
 
     // Payme sends amount in tiyin (1 UZS = 100 tiyin)
     const expectedTiyin = Math.round(Number(sale.totalAmount) * 100);
-    if (amount !== expectedTiyin) {
+    if (Number(amount) !== expectedTiyin) {
       return {
         id,
         error: { code: -31001, message: { uz: 'Noto‘g‘ri summa', ru: 'Неверная сумма' } },
@@ -101,21 +90,25 @@ export class PaymeService {
     }
 
     const expectedTiyin = Math.round(Number(sale.totalAmount) * 100);
-    if (amount !== expectedTiyin) {
+    if (Number(amount) !== expectedTiyin) {
       return {
         id,
         error: { code: -31001, message: { uz: 'Noto‘g‘ri summa', ru: 'Неверная сумма' } },
       };
     }
 
-    const existing = this.transactions.get(txId);
+    // Idempotency check in PostgreSQL
+    const existing = await PaymentGatewayTransaction.findOne({
+      where: { provider: 'payme', providerTxId: txId },
+    });
+
     if (existing) {
       if (existing.state === 1) {
         return {
           id,
           result: {
-            create_time: existing.create_time,
-            transaction: existing.id,
+            create_time: Number(existing.createTime),
+            transaction: existing.providerTxId,
             state: existing.state,
           },
         };
@@ -126,26 +119,37 @@ export class PaymeService {
       };
     }
 
-    // Reject if another active (created/performed) Payme transaction already exists for this order
-    for (const tx of this.transactions.values()) {
-      if (tx.saleId === saleId && (tx.state === 1 || tx.state === 2) && tx.id !== txId) {
-        return {
-          id,
-          error: { code: -31050, message: { uz: 'Buyurtma uchun faol tranzaksiya mavjud', ru: 'Заказ уже обрабатывается' } },
-        };
-      }
+    // Reject if another active (created or performed) Payme transaction already exists for this order
+    const conflictingTx = await PaymentGatewayTransaction.findOne({
+      where: {
+        provider: 'payme',
+        saleId,
+        state: { [Op.in]: [1, 2] },
+        providerTxId: { [Op.ne]: txId },
+      },
+    });
+
+    if (conflictingTx) {
+      return {
+        id,
+        error: { code: -31050, message: { uz: 'Buyurtma uchun faol tranzaksiya mavjud', ru: 'Заказ уже обрабатывается' } },
+      };
     }
 
     const now = Date.now();
-    this.transactions.set(txId, {
-      id: txId,
-      saleId,
-      amount: Number(amount),
+    await PaymentGatewayTransaction.create({
+      id: uuidv4(),
+      provider: 'payme',
+      providerTxId: txId,
+      saleId: sale.id,
+      businessId: sale.businessId,
+      amountTiyin: Number(amount),
       state: 1,
-      create_time: now,
-      perform_time: 0,
-      cancel_time: 0,
+      createTime: now,
+      performTime: 0,
+      cancelTime: 0,
       reason: null,
+      rawPayload: params,
     });
 
     return {
@@ -160,54 +164,45 @@ export class PaymeService {
 
   private static async performTransaction(id: any, params: any) {
     const txId = String(params?.id || '');
-    const existing = this.transactions.get(txId);
+    const existing = await PaymentGatewayTransaction.findOne({
+      where: { provider: 'payme', providerTxId: txId },
+    });
 
-    if (existing) {
-      if (existing.state === -1 || existing.state === -2) {
-        return {
-          id,
-          error: { code: -31008, message: { uz: 'Bekor qilingan tranzaksiyani tasdiqlab bo‘lmaydi', ru: 'Невозможно выполнить отмененную транзакцию' } },
-        };
-      }
-      if (existing.state === 2) {
-        return {
-          id,
-          result: {
-            transaction: existing.id,
-            perform_time: existing.perform_time,
-            state: 2,
-          },
-        };
-      }
-      const performTime = Date.now();
-      existing.state = 2;
-      existing.perform_time = performTime;
+    if (!existing) {
+      return {
+        id,
+        error: { code: -31003, message: { uz: 'Tranzaksiya topilmadi', ru: 'Транзакция не найдена' } },
+      };
+    }
+
+    if (existing.state === -1 || existing.state === -2) {
+      return {
+        id,
+        error: {
+          code: -31008,
+          message: { uz: 'Bekor qilingan tranzaksiyani tasdiqlab bo‘lmaydi', ru: 'Невозможно выполнить отмененную транзакцию' },
+        },
+      };
+    }
+
+    if (existing.state === 2) {
       return {
         id,
         result: {
-          transaction: existing.id,
-          perform_time: performTime,
+          transaction: existing.providerTxId,
+          perform_time: Number(existing.performTime),
           state: 2,
         },
       };
     }
 
     const performTime = Date.now();
-    this.transactions.set(txId, {
-      id: txId,
-      saleId: '',
-      amount: 0,
-      state: 2,
-      create_time: performTime,
-      perform_time: performTime,
-      cancel_time: 0,
-      reason: null,
-    });
+    await existing.update({ state: 2, performTime });
 
     return {
       id,
       result: {
-        transaction: txId,
+        transaction: existing.providerTxId,
         perform_time: performTime,
         state: 2, // Performed
       },
@@ -216,49 +211,42 @@ export class PaymeService {
 
   private static async cancelTransaction(id: any, params: any) {
     const txId = String(params?.id || '');
-    const existing = this.transactions.get(txId);
-    const cancelTime = Date.now();
-    const reason = params?.reason !== undefined ? Number(params.reason) : 1;
+    const existing = await PaymentGatewayTransaction.findOne({
+      where: { provider: 'payme', providerTxId: txId },
+    });
 
-    if (existing) {
-      const nextState: -1 | -2 = existing.state === 2 || existing.state === -2 ? -2 : -1;
-      existing.state = nextState;
-      existing.cancel_time = cancelTime;
-      existing.reason = reason;
+    if (!existing) {
       return {
         id,
-        result: {
-          transaction: existing.id,
-          cancel_time: cancelTime,
-          state: nextState,
-        },
+        error: { code: -31003, message: { uz: 'Tranzaksiya topilmadi', ru: 'Транзакция не найдена' } },
       };
     }
 
-    this.transactions.set(txId, {
-      id: txId,
-      saleId: '',
-      amount: 0,
-      state: -1,
-      create_time: cancelTime,
-      perform_time: 0,
-      cancel_time: cancelTime,
+    const cancelTime = Number(existing.cancelTime) || Date.now();
+    const reason = params?.reason !== undefined ? Number(params.reason) : existing.reason ?? 1;
+    const nextState: -1 | -2 = existing.state === 2 || existing.state === -2 ? -2 : -1;
+
+    await existing.update({
+      state: nextState,
+      cancelTime,
       reason,
     });
 
     return {
       id,
       result: {
-        transaction: txId,
+        transaction: existing.providerTxId,
         cancel_time: cancelTime,
-        state: -1, // Cancelled
+        state: nextState,
       },
     };
   }
 
   private static async checkTransaction(id: any, params: any) {
     const txId = String(params?.id || '');
-    const existing = this.transactions.get(txId);
+    const existing = await PaymentGatewayTransaction.findOne({
+      where: { provider: 'payme', providerTxId: txId },
+    });
 
     if (!existing) {
       return {
@@ -270,12 +258,12 @@ export class PaymeService {
     return {
       id,
       result: {
-        create_time: existing.create_time,
-        perform_time: existing.perform_time,
-        cancel_time: existing.cancel_time,
-        transaction: existing.id,
+        create_time: Number(existing.createTime),
+        perform_time: Number(existing.performTime),
+        cancel_time: Number(existing.cancelTime),
+        transaction: existing.providerTxId,
         state: existing.state,
-        reason: existing.reason,
+        reason: existing.reason ?? null,
       },
     };
   }

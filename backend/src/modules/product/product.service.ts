@@ -12,6 +12,7 @@ import {
 } from '../../database/models';
 import { AppError } from '../../utils/AppError';
 import { parsePagination, buildPaginationMeta } from '../../utils/pagination';
+import { SubscriptionService } from '../subscription/subscription.service';
 
 export interface ProductFilterQuery {
   page?: string | number;
@@ -155,6 +156,8 @@ export class ProductService {
       variants?: Array<{ name: string; sku?: string; purchasePrice?: number; sellingPrice?: number }>;
     }
   ) {
+    await SubscriptionService.assertQuota(businessId, 'products');
+
     const transaction = await sequelize.transaction();
 
     try {

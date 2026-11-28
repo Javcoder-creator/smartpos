@@ -23,6 +23,9 @@ import {
   AlertTriangle,
   ArrowRight,
   LogOut,
+  Wifi,
+  WifiOff,
+  RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
@@ -32,6 +35,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
+import { offlineSync, PendingSale } from '@/lib/offlineSync';
 
 interface CartItem {
   id: string; // product id
@@ -95,6 +99,74 @@ export const POSPage: React.FC = () => {
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
 
+  // Offline Mode & Sync State
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(0);
+  const [isSyncingOffline, setIsSyncingOffline] = useState<boolean>(false);
+
+  const refreshPendingCount = async () => {
+    try {
+      const count = await offlineSync.getPendingCount();
+      setPendingOfflineCount(count);
+    } catch {
+      // ignore IndexedDB errors in unsupported environments
+    }
+  };
+
+  const syncOfflineSales = async (silent = false) => {
+    if (!navigator.onLine || isSyncingOffline) return;
+    setIsSyncingOffline(true);
+    try {
+      const result = await offlineSync.syncPendingSales(async (sale: PendingSale) => {
+        await api.post('/sales/checkout', {
+          branchId: sale.branchId,
+          customerId: sale.customerId,
+          shiftId: sale.shiftId,
+          items: sale.items,
+          discountAmount: sale.discountAmount || 0,
+          payments: sale.payments,
+          notes: sale.notes ? `${sale.notes} [Offline Sync]` : `[Offline Sync ${sale.id.slice(0, 8)}]`,
+        });
+      });
+      await refreshPendingCount();
+      if (result.synced > 0) {
+        queryClient.invalidateQueries({ queryKey: ['current-shift'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
+        toast.success(`${result.synced} ta oflayn chek serverga muvaffaqiyatli sinxronlandi!`);
+      } else if (!silent && result.failed > 0) {
+        toast.error(`${result.failed} ta oflayn chekni yuborishda xatolik yuz berdi`);
+      }
+    } finally {
+      setIsSyncingOffline(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshPendingCount();
+    if (navigator.onLine) {
+      syncOfflineSales(true);
+    }
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Internet aloqasi tiklandi! Oflayn cheklar sinxronlanmoqda...');
+      syncOfflineSales(false);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast('Internet uzildi. POS oflayn rejimga o‘tdi', { icon: '⚠️' });
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   // 1. Fetch Current Active Shift
   const { data: currentShift, isLoading: isShiftLoading } = useQuery({
     queryKey: ['current-shift'],
@@ -124,15 +196,61 @@ export const POSPage: React.FC = () => {
     },
   });
 
-  // 4. Fetch Products for POS
+  // 4. Fetch Products for POS (with automatic IndexedDB caching & offline fallback)
   const { data: productData, isLoading: isProductsLoading } = useQuery({
-    queryKey: ['pos-products', selectedCategoryId, searchQuery],
+    queryKey: ['pos-products', selectedCategoryId, searchQuery, isOnline],
     queryFn: async () => {
-      const params: any = { limit: 100 };
-      if (selectedCategoryId !== 'all') params.categoryId = selectedCategoryId;
-      if (searchQuery) params.search = searchQuery;
-      const res = await api.get('/products', { params });
-      return res.data.data;
+      const filterLocal = (items: any[]) => {
+        const q = searchQuery.trim().toLowerCase();
+        return items.filter((p) => {
+          const catMatch = selectedCategoryId === 'all' || p.categoryId === selectedCategoryId;
+          const qMatch =
+            !q ||
+            p.name?.toLowerCase().includes(q) ||
+            p.sku?.toLowerCase().includes(q) ||
+            p.barcode?.toLowerCase().includes(q) ||
+            (Array.isArray(p.barcodes) && p.barcodes.some((b: any) => b.barcode?.toLowerCase().includes(q)));
+          return catMatch && qMatch;
+        });
+      };
+
+      if (!navigator.onLine) {
+        const cached = await offlineSync.getCachedProducts();
+        return filterLocal(cached);
+      }
+
+      try {
+        const params: any = { limit: 100 };
+        if (selectedCategoryId !== 'all') params.categoryId = selectedCategoryId;
+        if (searchQuery) params.search = searchQuery;
+        const res = await api.get('/products', { params });
+        const list = res.data.data || [];
+
+        if (selectedCategoryId === 'all' && !searchQuery && list.length > 0) {
+          offlineSync
+            .cacheProducts(
+              list.map((p: any) => ({
+                id: p.id,
+                name: p.name,
+                sku: p.sku || '',
+                barcode: p.barcodes?.[0]?.barcode || p.barcode || '',
+                barcodes: p.barcodes || [],
+                categoryId: p.categoryId,
+                sellingPrice: Number(p.sellingPrice),
+                costPrice: Number(p.purchasePrice ?? p.costPrice ?? 0),
+                unit: p.unit || 'dona',
+              }))
+            )
+            .catch(() => {});
+        }
+        return list;
+      } catch (err: any) {
+        if (!err.response) {
+          const cached = await offlineSync.getCachedProducts();
+          return filterLocal(cached);
+        }
+        throw err;
+      }
     },
   });
 
@@ -266,7 +384,7 @@ export const POSPage: React.FC = () => {
 
   // Open Payment Modal
   const openPaymentModal = () => {
-    if (!currentShift) {
+    if (isOnline && !currentShift) {
       toast.error('Avval kassa smenasini oching!');
       setIsOpenShiftModalOpen(true);
       return;
@@ -277,6 +395,59 @@ export const POSPage: React.FC = () => {
     setSplitCash(String(Math.floor(grandTotal / 2)));
     setSplitCard(String(grandTotal - Math.floor(grandTotal / 2)));
     setIsPaymentModalOpen(true);
+  };
+
+  // Helper: Queue sale locally in IndexedDB when offline or network fails
+  const queueOfflineSale = async (payload: any) => {
+    const clientSaleId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `offline-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+
+    const pendingRecord: PendingSale = {
+      id: clientSaleId,
+      branchId: payload.branchId || activeBranch?.id || 'offline-branch',
+      customerId: payload.customerId,
+      shiftId: payload.shiftId,
+      items: payload.items,
+      discountAmount: payload.discountAmount || 0,
+      payments: payload.payments,
+      totalAmount: grandTotal,
+      notes: payload.notes,
+      createdAt: new Date().toISOString(),
+      isSynced: false,
+    };
+
+    await offlineSync.savePendingSale(pendingRecord);
+    await refreshPendingCount();
+
+    const paidTotal = payload.payments.reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0);
+    const localReceipt = {
+      id: clientSaleId,
+      saleNumber: `OFFLINE-${Date.now().toString().slice(-6)}`,
+      createdAt: pendingRecord.createdAt,
+      subtotal,
+      discountAmount: payload.discountAmount || 0,
+      totalAmount: grandTotal,
+      paidAmount: Math.min(paidTotal, grandTotal),
+      changeAmount: Math.max(0, paidTotal - grandTotal),
+      debtAmount: Math.max(0, grandTotal - paidTotal),
+      items: cart.map((it) => ({
+        id: it.id,
+        product: { name: it.name, unit: it.unit },
+        quantity: it.quantity,
+        unitPrice: it.sellingPrice,
+        totalPrice: it.quantity * it.sellingPrice - it.discountAmount,
+      })),
+      payments: payload.payments,
+      isOffline: true,
+    };
+
+    setCompletedSale(localReceipt);
+    setIsPaymentModalOpen(false);
+    clearCart();
+    setIsReceiptModalOpen(true);
+    toast('Internet yo‘q! Chek oflayn saqlandi, aloqa tiklangach avtomatik yuboriladi.', { icon: '📦' });
   };
 
   // 7. Checkout Mutation
@@ -294,12 +465,16 @@ export const POSPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
       toast.success('Sotuv muvaffaqiyatli amalga oshirildi!');
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || 'To‘lovni amalga oshirishda xatolik');
+    onError: async (err: any, payload: any) => {
+      if (!err.response || !navigator.onLine) {
+        await queueOfflineSale(payload);
+        return;
+      }
+      toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'To‘lovni amalga oshirishda xatolik');
     },
   });
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
     let payments: any[] = [];
 
     if (paymentMethod === 'cash') {
@@ -320,7 +495,7 @@ export const POSPage: React.FC = () => {
       payments.push({ method: 'cash', amount: 0 }); // 100% debt
     }
 
-    checkoutMutation.mutate({
+    const checkoutPayload = {
       branchId: activeBranch?.id,
       customerId: selectedCustomer?.id,
       shiftId: currentShift?.id,
@@ -333,7 +508,14 @@ export const POSPage: React.FC = () => {
       discountAmount: discount,
       payments,
       notes: orderNotes,
-    });
+    };
+
+    if (!navigator.onLine) {
+      await queueOfflineSale(checkoutPayload);
+      return;
+    }
+
+    checkoutMutation.mutate(checkoutPayload);
   };
 
   // 8. Hold Sale Mutation
@@ -480,6 +662,32 @@ export const POSPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Online / Offline & Pending Queue Indicator */}
+          {isOnline ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+              <Wifi className="w-3.5 h-3.5" />
+              Onlayn
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
+              <WifiOff className="w-3.5 h-3.5" />
+              Oflayn rejim
+            </span>
+          )}
+
+          {pendingOfflineCount > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!isOnline || isSyncingOffline}
+              onClick={() => syncOfflineSales(false)}
+              className="h-8 text-xs font-bold text-blue-700 border-blue-200 bg-blue-50 hover:bg-blue-100 gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOffline ? 'animate-spin' : ''}`} />
+              Sinxronlash ({pendingOfflineCount})
+            </Button>
+          )}
+
           {heldSales.length > 0 && (
             <Button
               variant="outline"

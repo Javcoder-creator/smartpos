@@ -119,20 +119,21 @@ async function runPhase8Tests() {
     );
 
     // 7. Payme - CreateTransaction & PerformTransaction
+    const paymeTxId = `payme_trans_${Date.now()}`;
     const paymeCreateRes = await request(app)
       .post('/api/webhooks/payments/payme')
       .send({
         id: 5,
         method: 'CreateTransaction',
         params: {
-          id: 'payme_trans_123',
+          id: paymeTxId,
           time: Date.now(),
           amount: 10000000,
           account: { order_id: testSale.id },
         },
       });
     assert(
-      paymeCreateRes.body.result?.state === 1 && paymeCreateRes.body.result?.transaction === 'payme_trans_123',
+      paymeCreateRes.body.result?.state === 1 && paymeCreateRes.body.result?.transaction === paymeTxId,
       '7. Payme CreateTransaction initializes state = 1'
     );
 
@@ -142,7 +143,7 @@ async function runPhase8Tests() {
         id: 6,
         method: 'PerformTransaction',
         params: {
-          id: 'payme_trans_123',
+          id: paymeTxId,
         },
       });
     assert(

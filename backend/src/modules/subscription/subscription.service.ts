@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import {
   Subscription,
   SubscriptionPlan,
@@ -6,10 +7,95 @@ import {
   Product,
   Warehouse,
   User,
+  Role,
 } from '../../database/models';
 import { AppError } from '../../utils/AppError';
 
+export type QuotaResource = 'branches' | 'warehouses' | 'products' | 'cashiers';
+
+const RESOURCE_LABELS: Record<QuotaResource, string> = {
+  branches: 'filial',
+  warehouses: 'ombor',
+  products: 'mahsulot',
+  cashiers: 'xodim (kassir)',
+};
+
 export class SubscriptionService {
+  private static async countNonOwnerUsers(businessId: string): Promise<number> {
+    return User.count({
+      where: { businessId, isActive: true },
+      include: [
+        {
+          model: Role,
+          as: 'role',
+          where: { slug: { [Op.ne]: 'business_owner' } },
+          required: true,
+        },
+      ],
+    });
+  }
+
+  /**
+   * Strictly enforce subscription status and plan resource limits before creating resources
+   */
+  static async assertQuota(
+    businessId: string,
+    resource: QuotaResource,
+    incomingCount = 1
+  ): Promise<void> {
+    const sub = await Subscription.findOne({
+      where: { businessId },
+      include: [{ model: SubscriptionPlan, as: 'plan' }],
+    });
+
+    if (!sub) return;
+
+    const now = new Date();
+    const isExpired =
+      sub.status === 'expired' ||
+      sub.status === 'cancelled' ||
+      (sub.endDate && new Date(sub.endDate) < now);
+
+    if (isExpired) {
+      throw new AppError(
+        'Obuna muddati tugagan yoki to‘xtatilgan. Davom etish uchun tarif rejangizni yangilang',
+        403
+      );
+    }
+
+    const plan = (sub as any).plan as SubscriptionPlan | undefined;
+    if (!plan) return;
+
+    let current = 0;
+    let max = 0;
+
+    switch (resource) {
+      case 'branches':
+        current = await Branch.count({ where: { businessId, isActive: true } });
+        max = Number(plan.maxBranches) || 1;
+        break;
+      case 'warehouses':
+        current = await Warehouse.count({ where: { businessId, isActive: true } });
+        max = Number(plan.maxWarehouses) || 1;
+        break;
+      case 'products':
+        current = await Product.count({ where: { businessId, isActive: true } });
+        max = Number(plan.maxProducts) || 100;
+        break;
+      case 'cashiers':
+        current = await this.countNonOwnerUsers(businessId);
+        max = Number(plan.maxCashiers) || 1;
+        break;
+    }
+
+    if (current + incomingCount > max) {
+      throw new AppError(
+        `Tarif rejasi limiti tugadi (${plan.name}: maksimal ${max} ta ${RESOURCE_LABELS[resource]}). Davom etish uchun tarif rejangizni yangilang!`,
+        403
+      );
+    }
+  }
+
   /**
    * Get current business subscription details and quota usage
    */
@@ -41,7 +127,7 @@ export class SubscriptionService {
     const branchCount = await Branch.count({ where: { businessId, isActive: true } });
     const productCount = await Product.count({ where: { businessId, isActive: true } });
     const warehouseCount = await Warehouse.count({ where: { businessId, isActive: true } });
-    const cashierCount = await User.count({ where: { businessId, isActive: true } });
+    const cashierCount = await this.countNonOwnerUsers(businessId);
 
     return {
       subscription: sub,

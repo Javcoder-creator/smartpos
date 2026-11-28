@@ -30,6 +30,7 @@ import { Return } from './Return';
 import { ReturnItem } from './ReturnItem';
 import { AuditLog } from './AuditLog';
 import { Notification } from './Notification';
+import { PaymentGatewayTransaction } from './PaymentGatewayTransaction';
 
 // 1. Initialize all models
 Business.initModel(sequelize);
@@ -63,6 +64,7 @@ Return.initModel(sequelize);
 ReturnItem.initModel(sequelize);
 AuditLog.initModel(sequelize);
 Notification.initModel(sequelize);
+PaymentGatewayTransaction.initModel(sequelize);
 
 // 2. Define Associations
 
@@ -222,6 +224,9 @@ AuditLog.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 Business.hasMany(Notification, { foreignKey: 'businessId', as: 'notifications' });
 Notification.belongsTo(Business, { foreignKey: 'businessId', as: 'business' });
 
+Sale.hasMany(PaymentGatewayTransaction, { foreignKey: 'saleId', as: 'gatewayTransactions' });
+PaymentGatewayTransaction.belongsTo(Sale, { foreignKey: 'saleId', as: 'sale' });
+
 export {
   sequelize,
   Business,
@@ -255,4 +260,5 @@ export {
   ReturnItem,
   AuditLog,
   Notification,
+  PaymentGatewayTransaction,
 };

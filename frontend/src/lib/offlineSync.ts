@@ -13,25 +13,30 @@ export interface OfflineProduct {
   name: string;
   sku: string;
   barcode?: string;
+  barcodes?: Array<{ barcode: string }>;
+  categoryId?: string;
   sellingPrice: number;
   costPrice: number;
   unit: string;
 }
 
 export interface PendingSale {
-  id: string; // client uuid
+  id: string; // client uuid for idempotency / tracking
   branchId: string;
   customerId?: string;
   shiftId?: string;
-  items: Array<{ productId: string; quantity: number; unitPrice: number }>;
+  items: Array<{ productId: string; quantity: number; unitPrice: number; discountAmount?: number }>;
+  discountAmount?: number;
   payments: Array<{ method: string; amount: number }>;
   totalAmount: number;
+  notes?: string;
   createdAt: string;
   isSynced: boolean;
 }
 
 class OfflineSyncEngine {
   private db: IDBDatabase | null = null;
+  private syncing = false;
 
   async init(): Promise<IDBDatabase> {
     if (this.db) return this.db;
@@ -112,7 +117,7 @@ class OfflineSyncEngine {
   }
 
   /**
-   * Get all unsynced sales
+   * Get all unsynced sales sorted oldest-first
    */
   async getUnsyncedSales(): Promise<PendingSale[]> {
     const db = await this.init();
@@ -122,15 +127,25 @@ class OfflineSyncEngine {
       const req = store.getAll();
 
       req.onsuccess = () => {
-        const sales = (req.result || []) as PendingSale[];
-        resolve(sales.filter((s) => !s.isSynced));
+        const sales = ((req.result || []) as PendingSale[])
+          .filter((s) => !s.isSynced)
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        resolve(sales);
       };
       req.onerror = (err) => reject(err);
     });
   }
 
   /**
-   * Mark sale as successfully synced
+   * Count unsynced pending offline sales
+   */
+  async getPendingCount(): Promise<number> {
+    const unsynced = await this.getUnsyncedSales();
+    return unsynced.length;
+  }
+
+  /**
+   * Mark sale as successfully synced (remove from pending queue)
    */
   async markSaleAsSynced(saleId: string): Promise<void> {
     const db = await this.init();
@@ -142,6 +157,36 @@ class OfflineSyncEngine {
       tx.oncomplete = () => resolve();
       tx.onerror = (err) => reject(err);
     });
+  }
+
+  /**
+   * Synchronize all queued offline sales with concurrency lock to prevent duplicate submissions
+   */
+  async syncPendingSales(
+    submitFn: (sale: PendingSale) => Promise<void>
+  ): Promise<{ synced: number; failed: number }> {
+    if (this.syncing) return { synced: 0, failed: 0 };
+    this.syncing = true;
+    let synced = 0;
+    let failed = 0;
+
+    try {
+      const pending = await this.getUnsyncedSales();
+      for (const sale of pending) {
+        try {
+          await submitFn(sale);
+          await this.markSaleAsSynced(sale.id);
+          synced++;
+        } catch (err) {
+          console.error(`Offline sale sync failed (${sale.id}):`, err);
+          failed++;
+        }
+      }
+    } finally {
+      this.syncing = false;
+    }
+
+    return { synced, failed };
   }
 }
 
