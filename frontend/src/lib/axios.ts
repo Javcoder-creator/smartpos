@@ -29,7 +29,7 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         const { data } = await axios.post(
-          `${import.meta.env.VITE_API_URL}/auth/refresh-token`,
+          `${resolvedBaseUrl}/auth/refresh-token`,
           {},
           { withCredentials: true }
         );
@@ -42,6 +42,10 @@ api.interceptors.response.use(
         window.location.href = '/login';
         return Promise.reject(error);
       }
+    }
+
+    if (error.response?.data?.error?.message && !error.response.data.message) {
+      error.response.data.message = error.response.data.error.message;
     }
 
     return Promise.reject(error);
