@@ -59,7 +59,7 @@ export class ProductController {
       if (!req.body.name) {
         throw new AppError('Mahsulot nomi kiritilishi shart', 400);
       }
-      const product = await ProductService.create(businessId, req.body);
+      const product = await ProductService.create(businessId, req.body, req.user?.id);
       return sendSuccess(res, product, 'Mahsulot muvaffaqiyatli yaratildi', 201);
     } catch (error) {
       next(error);
@@ -107,7 +107,7 @@ export class ProductController {
         throw new AppError('Excel fayl yuklanmadi', 400);
       }
 
-      const result = await ProductService.importFromExcel(businessId, req.file.buffer);
+      const result = await ProductService.importFromExcel(businessId, req.file.buffer, req.user?.id);
       return sendSuccess(res, result, `${result.importedCount} ta mahsulot muvaffaqiyatli yuklandi`);
     } catch (error) {
       next(error);

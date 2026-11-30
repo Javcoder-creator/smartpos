@@ -44,6 +44,10 @@ export const ProductsPage: React.FC = () => {
   const [showInlineCat, setShowInlineCat] = useState(false);
   const [showInlineBrand, setShowInlineBrand] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
+  const [adjustingProduct, setAdjustingProduct] = useState<any>(null);
+  const [adjustQty, setAdjustQty] = useState('');
+  const [adjustWarehouseId, setAdjustWarehouseId] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
   const [importFile, setImportFile] = useState<File | null>(null);
 
   // Form state
@@ -56,6 +60,8 @@ export const ProductsPage: React.FC = () => {
     purchasePrice: '',
     sellingPrice: '',
     wholesalePrice: '',
+    initialStock: '',
+    warehouseId: '',
     minStockQty: '5',
     unit: 'dona',
   };
@@ -91,6 +97,15 @@ export const ProductsPage: React.FC = () => {
     },
   });
 
+  const { data: warehouses = [] } = useQuery({
+    queryKey: ['warehouses'],
+    enabled: !isCashier,
+    queryFn: async () => {
+      const res = await api.get('/warehouses');
+      return res.data.data || [];
+    },
+  });
+
   // 3. Create Mutation
   const createMutation = useMutation({
     mutationFn: async (payload: any) => {
@@ -100,11 +115,33 @@ export const ProductsPage: React.FC = () => {
     onSuccess: () => {
       toast.success('Yangi mahsulot yaratildi');
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       setIsCreateOpen(false);
       setFormData(initialForm);
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.error?.message || 'Mahsulot yaratishda xatolik');
+    },
+  });
+
+  // 3b. Quick Stock Adjust Mutation
+  const adjustStockMutation = useMutation({
+    mutationFn: async (payload: { productId: string; warehouseId: string; newQuantity: number; reason: string }) => {
+      const res = await api.post('/inventory/adjust', payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Mahsulot qoldig‘i yangilandi');
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      setAdjustingProduct(null);
+      setAdjustQty('');
+      setAdjustReason('');
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error?.message || 'Qoldiqni yangilashda xatolik');
     },
   });
 
@@ -258,8 +295,33 @@ export const ProductsPage: React.FC = () => {
       purchasePrice: Number(formData.purchasePrice),
       sellingPrice: Number(formData.sellingPrice),
       wholesalePrice: formData.wholesalePrice ? Number(formData.wholesalePrice) : undefined,
+      initialStock: formData.initialStock !== '' ? Number(formData.initialStock) : 0,
+      warehouseId: formData.warehouseId || undefined,
       minStockQty: Number(formData.minStockQty),
       unit: formData.unit,
+    });
+  };
+
+  const openAdjustModal = (product: any) => {
+    const defaultWh = warehouses.find((w: any) => w.isDefault) || warehouses[0];
+    setAdjustingProduct(product);
+    setAdjustQty(String(Number(product.currentStock ?? 0)));
+    setAdjustWarehouseId(defaultWh?.id || '');
+    setAdjustReason('Boshlang‘ich qoldiq / tuzatish');
+  };
+
+  const handleAdjustSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustingProduct) return;
+    if (!adjustWarehouseId) {
+      toast.error('Iltimos, omborni tanlang');
+      return;
+    }
+    adjustStockMutation.mutate({
+      productId: adjustingProduct.id,
+      warehouseId: adjustWarehouseId,
+      newQuantity: Number(adjustQty),
+      reason: adjustReason.trim() || 'Qoldiqni to‘g‘rilash',
     });
   };
 
@@ -422,7 +484,7 @@ export const ProductsPage: React.FC = () => {
                   <th className="py-3.5 px-4">Kategoriya / Brend</th>
                   {!isCashier && <th className="py-3.5 px-4 text-right">Xarid narxi</th>}
                   <th className="py-3.5 px-4 text-right">Sotish narxi</th>
-                  <th className="py-3.5 px-4 text-center">Birligi</th>
+                  <th className="py-3.5 px-4 text-center">Qoldiq</th>
                   <th className="py-3.5 px-4 text-center">Holat</th>
                   {!isCashier && <th className="py-3.5 px-4 text-right">Amallar</th>}
                 </tr>
@@ -474,9 +536,34 @@ export const ProductsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className="bg-gray-100 text-gray-600 px-2 py-0.5 rounded-md text-[11px]">
-                          {p.unit}
-                        </span>
+                        {(() => {
+                          const stock = Number(p.currentStock ?? 0);
+                          const minStock = Number(p.minStockQty ?? 0);
+                          const stockStyle =
+                            stock <= 0
+                              ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                              : stock <= minStock
+                                ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+                          return !isCashier ? (
+                            <button
+                              type="button"
+                              onClick={() => openAdjustModal(p)}
+                              title="Qoldiqni kiritish yoki o‘zgartirish"
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${stockStyle}`}
+                            >
+                              <span>
+                                {stock} {p.unit}
+                              </span>
+                            </button>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${stockStyle}`}
+                            >
+                              {stock} {p.unit}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <Badge variant={p.isActive ? 'success' : 'danger'} size="sm">
@@ -716,7 +803,16 @@ export const ProductsPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
+            <Input
+              label="Boshlang‘ich qoldiq (Miqdori)"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Masalan: 50"
+              value={formData.initialStock}
+              onChange={(e) => setFormData({ ...formData, initialStock: e.target.value })}
+            />
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1.5">O‘lchov birligi</label>
               <select
@@ -734,10 +830,31 @@ export const ProductsPage: React.FC = () => {
             <Input
               label="Minimal ogohlantirish qoldig‘i"
               type="number"
+              min="0"
               value={formData.minStockQty}
               onChange={(e) => setFormData({ ...formData, minStockQty: e.target.value })}
             />
           </div>
+
+          {warehouses.length > 1 && Number(formData.initialStock) > 0 && (
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                Boshlang‘ich qoldiq kiritiladigan ombor
+              </label>
+              <select
+                value={formData.warehouseId}
+                onChange={(e) => setFormData({ ...formData, warehouseId: e.target.value })}
+                className="w-full bg-white border border-gray-300 rounded-lg py-2 px-3 text-xs text-gray-700 outline-none focus:border-[#1e3a5f]"
+              >
+                <option value="">Asosiy ombor (avtomatik)</option>
+                {warehouses.map((w: any) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} {w.isDefault ? '(Asosiy)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2.5 pt-3 border-t border-gray-100">
             <Button variant="secondary" size="md" type="button" onClick={() => setIsCreateOpen(false)}>
@@ -890,7 +1007,7 @@ export const ProductsPage: React.FC = () => {
           </div>
 
           <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-800">
-            <strong>Eslatma:</strong> Jadval ustunlari: <code>Mahsulot nomi</code>, <code>Sotish narxi</code>, <code>Xarid narxi</code>, <code>Shtrix-kod</code> bo‘lishi tavsiya etiladi.
+            <strong>Eslatma:</strong> Jadval ustunlari: <code>Mahsulot nomi</code>, <code>Sotish narxi</code>, <code>Xarid narxi</code>, <code>Miqdori</code>, <code>Shtrix-kod</code> bo‘lishi tavsiya etiladi.
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
@@ -1019,6 +1136,64 @@ export const ProductsPage: React.FC = () => {
           )}
         </div>
       </Modal>
+
+      {/* QUICK STOCK ADJUST MODAL */}
+      {adjustingProduct && (
+        <Modal
+          isOpen={!!adjustingProduct}
+          onClose={() => setAdjustingProduct(null)}
+          title="Mahsulot qoldig‘ini kiritish"
+          subtitle={`${adjustingProduct.name} — joriy qoldiq: ${Number(adjustingProduct.currentStock ?? 0)} ${adjustingProduct.unit}`}
+          size="sm"
+        >
+          <form onSubmit={handleAdjustSubmit} className="space-y-4">
+            {warehouses.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Ombor *</label>
+                <select
+                  required
+                  value={adjustWarehouseId}
+                  onChange={(e) => setAdjustWarehouseId(e.target.value)}
+                  className="w-full bg-white border border-gray-300 rounded-lg py-2 px-3 text-xs text-gray-700 outline-none focus:border-[#1e3a5f]"
+                >
+                  {warehouses.map((w: any) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} {w.isDefault ? '(Asosiy)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <Input
+              label={`Yangi qoldiq miqdori (${adjustingProduct.unit}) *`}
+              type="number"
+              min="0"
+              step="any"
+              required
+              placeholder="Masalan: 40"
+              value={adjustQty}
+              onChange={(e) => setAdjustQty(e.target.value)}
+            />
+
+            <Input
+              label="Izoh"
+              placeholder="Masalan: Boshlang‘ich qoldiq"
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+            />
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-gray-100">
+              <Button variant="secondary" size="md" type="button" onClick={() => setAdjustingProduct(null)}>
+                Bekor qilish
+              </Button>
+              <Button variant="accent" size="md" type="submit" isLoading={adjustStockMutation.isPending}>
+                Saqlash
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

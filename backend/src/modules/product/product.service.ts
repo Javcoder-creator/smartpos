@@ -9,6 +9,7 @@ import {
   Barcode,
   ProductVariant,
   StockMovement,
+  Warehouse,
 } from '../../database/models';
 import { AppError } from '../../utils/AppError';
 import { parsePagination, buildPaginationMeta } from '../../utils/pagination';
@@ -72,6 +73,27 @@ export class ProductService {
       distinct: true,
     });
 
+    const productIds = rows.map((p) => p.id);
+    const stockMap = new Map<string, number>();
+
+    if (productIds.length > 0) {
+      const grouped = (await StockMovement.findAll({
+        attributes: [
+          ['product_id', 'productId'],
+          [sequelize.fn('SUM', sequelize.col('quantity')), 'totalQty'],
+        ],
+        where: { businessId, productId: { [Op.in]: productIds } },
+        group: ['product_id'],
+        raw: true,
+      })) as unknown as Array<{ productId: string; totalQty: string | number }>;
+
+      grouped.forEach((row) => stockMap.set(row.productId, Number(row.totalQty) || 0));
+    }
+
+    rows.forEach((row) => {
+      row.setDataValue('currentStock' as any, stockMap.get(row.id) || 0);
+    });
+
     const meta = buildPaginationMeta(count, page, limit);
 
     return { products: rows, meta };
@@ -91,6 +113,12 @@ export class ProductService {
     if (!product) {
       throw new AppError('Mahsulot topilmadi', 404);
     }
+
+    const totalStock = await StockMovement.sum('quantity', {
+      where: { businessId, productId: product.id },
+    });
+    product.setDataValue('currentStock' as any, Number(totalStock) || 0);
+
     return product;
   }
 
@@ -147,6 +175,9 @@ export class ProductService {
       sellingPrice: number;
       wholesalePrice?: number;
       minStockQty?: number;
+      initialStock?: number;
+      quantity?: number;
+      warehouseId?: string;
       unit?: string;
       description?: string;
       imageUrl?: string;
@@ -154,9 +185,19 @@ export class ProductService {
       allowNegativeStock?: boolean;
       expirationDate?: string;
       variants?: Array<{ name: string; sku?: string; purchasePrice?: number; sellingPrice?: number }>;
-    }
+    },
+    userId?: string
   ) {
     await SubscriptionService.assertQuota(businessId, 'products');
+
+    const rawInitialStock = data.initialStock ?? data.quantity;
+    const initialQty =
+      rawInitialStock !== undefined && rawInitialStock !== null && String(rawInitialStock).trim() !== ''
+        ? Number(rawInitialStock)
+        : 0;
+    if (Number.isNaN(initialQty) || initialQty < 0) {
+      throw new AppError('Boshlang‘ich qoldiq 0 dan kichik bo‘lishi mumkin emas', 400);
+    }
 
     const transaction = await sequelize.transaction();
 
@@ -256,6 +297,48 @@ export class ProductService {
         }
       }
 
+      // 6. Optional initial stock movement
+      if (initialQty > 0) {
+        let targetWarehouse: Warehouse | null = null;
+        if (data.warehouseId) {
+          targetWarehouse = await Warehouse.findOne({
+            where: { id: data.warehouseId, businessId, isActive: true },
+            transaction,
+          });
+          if (!targetWarehouse) {
+            throw new AppError('Tanlangan ombor topilmadi', 404);
+          }
+        } else {
+          targetWarehouse = await Warehouse.findOne({
+            where: { businessId, isActive: true },
+            order: [
+              ['isDefault', 'DESC'],
+              ['createdAt', 'ASC'],
+            ],
+            transaction,
+          });
+        }
+
+        if (targetWarehouse && userId) {
+          await StockMovement.create(
+            {
+              id: uuidv4(),
+              businessId,
+              productId: product.id,
+              warehouseId: targetWarehouse.id,
+              type: 'adjustment',
+              quantity: initialQty,
+              previousQty: 0,
+              currentQty: initialQty,
+              referenceType: 'initial_stock',
+              notes: 'Boshlang‘ich qoldiq',
+              userId,
+            },
+            { transaction }
+          );
+        }
+      }
+
       await transaction.commit();
       return this.getById(product.id, businessId);
     } catch (error) {
@@ -340,7 +423,7 @@ export class ProductService {
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   }
 
-  static async importFromExcel(businessId: string, fileBuffer: Buffer) {
+  static async importFromExcel(businessId: string, fileBuffer: Buffer, userId?: string) {
     const workbook = XLSX.read(fileBuffer, { type: 'buffer' });
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];
@@ -361,18 +444,24 @@ export class ProductService {
       try {
         const sellingPrice = Number(row['Sotish narxi (UZS)'] || row['Sotish narxi'] || row['Price'] || 0);
         const purchasePrice = Number(row['Xarid narxi (UZS)'] || row['Xarid narxi'] || row['Cost'] || 0);
+        const initialStock = Number(row['Boshlang‘ich qoldiq'] || row['Qoldiq'] || row['Miqdori'] || row['Quantity'] || 0);
         const unit = row['O‘lchov birligi'] || row['Birligi'] || 'dona';
         const barcode = row['Shtrix-kod'] || row['Barcode'] ? String(row['Shtrix-kod'] || row['Barcode']).trim() : undefined;
         const sku = row['SKU'] ? String(row['SKU']).trim() : undefined;
 
-        await this.create(businessId, {
-          name: String(name).trim(),
-          sellingPrice,
-          purchasePrice,
-          unit,
-          barcode,
-          sku,
-        });
+        await this.create(
+          businessId,
+          {
+            name: String(name).trim(),
+            sellingPrice,
+            purchasePrice,
+            initialStock: initialStock > 0 ? initialStock : undefined,
+            unit,
+            barcode,
+            sku,
+          },
+          userId
+        );
 
         importedCount++;
       } catch (err: any) {
