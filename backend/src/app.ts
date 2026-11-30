@@ -27,6 +27,7 @@ import { employeeRoutes } from './modules/employee';
 import { adminRoutes } from './modules/admin';
 import { subscriptionRoutes } from './modules/subscription';
 import { paymentGatewayRoutes } from './modules/paymentGateway';
+import { notificationRoutes } from './modules/notification';
 
 const app = express();
 
@@ -83,6 +84,7 @@ app.use('/api/employees', employeeRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/webhooks/payments', paymentGatewayRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Global error handler (must be last)
 app.use(errorHandler);
