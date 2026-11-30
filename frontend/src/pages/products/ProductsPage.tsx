@@ -37,6 +37,12 @@ export const ProductsPage: React.FC = () => {
   // Modals
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
+  const [catalogTab, setCatalogTab] = useState<'categories' | 'brands'>('categories');
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newBrandName, setNewBrandName] = useState('');
+  const [showInlineCat, setShowInlineCat] = useState(false);
+  const [showInlineBrand, setShowInlineBrand] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
 
@@ -132,6 +138,73 @@ export const ProductsPage: React.FC = () => {
     },
   });
 
+  // 5b. Category & Brand CRUD Mutations
+  const createCategoryMutation = useMutation({
+    mutationFn: async (name: string) => {
+      const res = await api.post('/categories', { name });
+      return res.data.data;
+    },
+    onSuccess: (created) => {
+      toast.success(`"${created.name}" kategoriyasi qo‘shildi`);
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      setNewCategoryName('');
+      setShowInlineCat(false);
+      if (isCreateOpen) {
+        setFormData((prev) => ({ ...prev, categoryId: created.id }));
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error?.message || 'Kategoriya qo‘shishda xatolik');
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.delete(`/categories/${id}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Kategoriya o‘chirildi');
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error?.message || 'Kategoriyani o‘chirishda xatolik');
+    },
+  });
+
+  const createBrandMutation = useMutation({
+    mutationFn: async (name: string) => {
+      const res = await api.post('/brands', { name });
+      return res.data.data;
+    },
+    onSuccess: (created) => {
+      toast.success(`"${created.name}" brendi qo‘shildi`);
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
+      setNewBrandName('');
+      setShowInlineBrand(false);
+      if (isCreateOpen) {
+        setFormData((prev) => ({ ...prev, brandId: created.id }));
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error?.message || 'Brend qo‘shishda xatolik');
+    },
+  });
+
+  const deleteBrandMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.delete(`/brands/${id}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Brend o‘chirildi');
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error?.message || 'Brendni o‘chirishda xatolik');
+    },
+  });
+
   // 6. Excel Export
   const handleExport = async () => {
     try {
@@ -224,7 +297,16 @@ export const ProductsPage: React.FC = () => {
         </div>
 
         {!isCashier && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsCatalogModalOpen(true)}
+              leftIcon={<Layers className="w-4 h-4 text-indigo-600" />}
+            >
+              Toifa va brendlar
+            </Button>
+
             <Button
               variant="outline"
               size="sm"
@@ -484,35 +566,111 @@ export const ProductsPage: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Kategoriya</label>
-              <select
-                value={formData.categoryId}
-                onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
-                className="w-full bg-white border border-gray-300 rounded-lg py-2 px-3 text-xs text-gray-700 outline-none focus:border-[#1e3a5f]"
-              >
-                <option value="">Toifani tanlang</option>
-                {categories.map((c: any) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-gray-700">Kategoriya</label>
+                <button
+                  type="button"
+                  onClick={() => setShowInlineCat((v) => !v)}
+                  className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                >
+                  {showInlineCat ? 'Bekor' : '+ Yangi toifa'}
+                </button>
+              </div>
+              {showInlineCat ? (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Masalan: Ichimliklar"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (newCategoryName.trim()) createCategoryMutation.mutate(newCategoryName.trim());
+                      }
+                    }}
+                    className="flex-1 min-w-0 bg-white border border-emerald-400 rounded-lg py-1.5 px-2.5 text-xs text-gray-800 outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="sm"
+                    isLoading={createCategoryMutation.isPending}
+                    onClick={() => {
+                      if (newCategoryName.trim()) createCategoryMutation.mutate(newCategoryName.trim());
+                    }}
+                  >
+                    +
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  value={formData.categoryId}
+                  onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
+                  className="w-full bg-white border border-gray-300 rounded-lg py-2 px-3 text-xs text-gray-700 outline-none focus:border-[#1e3a5f]"
+                >
+                  <option value="">Toifani tanlang</option>
+                  {categories.map((c: any) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Brend</label>
-              <select
-                value={formData.brandId}
-                onChange={(e) => setFormData({ ...formData, brandId: e.target.value })}
-                className="w-full bg-white border border-gray-300 rounded-lg py-2 px-3 text-xs text-gray-700 outline-none focus:border-[#1e3a5f]"
-              >
-                <option value="">Brendni tanlang</option>
-                {brands.map((b: any) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-gray-700">Brend</label>
+                <button
+                  type="button"
+                  onClick={() => setShowInlineBrand((v) => !v)}
+                  className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                >
+                  {showInlineBrand ? 'Bekor' : '+ Yangi brend'}
+                </button>
+              </div>
+              {showInlineBrand ? (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Masalan: Coca-Cola"
+                    value={newBrandName}
+                    onChange={(e) => setNewBrandName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (newBrandName.trim()) createBrandMutation.mutate(newBrandName.trim());
+                      }
+                    }}
+                    className="flex-1 min-w-0 bg-white border border-emerald-400 rounded-lg py-1.5 px-2.5 text-xs text-gray-800 outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="sm"
+                    isLoading={createBrandMutation.isPending}
+                    onClick={() => {
+                      if (newBrandName.trim()) createBrandMutation.mutate(newBrandName.trim());
+                    }}
+                  >
+                    +
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  value={formData.brandId}
+                  onChange={(e) => setFormData({ ...formData, brandId: e.target.value })}
+                  className="w-full bg-white border border-gray-300 rounded-lg py-2 px-3 text-xs text-gray-700 outline-none focus:border-[#1e3a5f]"
+                >
+                  <option value="">Brendni tanlang</option>
+                  {brands.map((b: any) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
@@ -744,6 +902,122 @@ export const ProductsPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* CATEGORIES & BRANDS MANAGEMENT MODAL */}
+      <Modal
+        isOpen={isCatalogModalOpen}
+        onClose={() => setIsCatalogModalOpen(false)}
+        title="Toifa va brendlar boshqaruvi"
+        subtitle="Do‘koningiz uchun mahsulot kategoriyalari va brendlarini qo‘shing"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="flex gap-2 border-b border-gray-200 pb-2">
+            <button
+              type="button"
+              onClick={() => setCatalogTab('categories')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                catalogTab === 'categories'
+                  ? 'bg-[#1e3a5f] text-white'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              Kategoriyalar ({categories.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCatalogTab('brands')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                catalogTab === 'brands'
+                  ? 'bg-[#1e3a5f] text-white'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              Brendlar ({brands.length})
+            </button>
+          </div>
+
+          {catalogTab === 'categories' ? (
+            <div className="space-y-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newCategoryName.trim()) createCategoryMutation.mutate(newCategoryName.trim());
+                }}
+                className="flex gap-2"
+              >
+                <Input
+                  placeholder="Yangi kategoriya nomi (masalan: Ichimliklar)"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                />
+                <Button type="submit" variant="accent" size="sm" isLoading={createCategoryMutation.isPending}>
+                  Qo‘shish
+                </Button>
+              </form>
+
+              <div className="max-h-60 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-xl">
+                {categories.length === 0 ? (
+                  <p className="p-4 text-center text-xs text-gray-400">Hali kategoriyalar qo‘shilmagan</p>
+                ) : (
+                  categories.map((c: any) => (
+                    <div key={c.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                      <span className="font-medium text-gray-800">{c.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => deleteCategoryMutation.mutate(c.id)}
+                        className="p-1 text-gray-400 hover:text-red-600 rounded transition-colors cursor-pointer"
+                        title="O‘chirish"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newBrandName.trim()) createBrandMutation.mutate(newBrandName.trim());
+                }}
+                className="flex gap-2"
+              >
+                <Input
+                  placeholder="Yangi brend nomi (masalan: Coca-Cola)"
+                  value={newBrandName}
+                  onChange={(e) => setNewBrandName(e.target.value)}
+                />
+                <Button type="submit" variant="accent" size="sm" isLoading={createBrandMutation.isPending}>
+                  Qo‘shish
+                </Button>
+              </form>
+
+              <div className="max-h-60 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-xl">
+                {brands.length === 0 ? (
+                  <p className="p-4 text-center text-xs text-gray-400">Hali brendlar qo‘shilmagan</p>
+                ) : (
+                  brands.map((b: any) => (
+                    <div key={b.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                      <span className="font-medium text-gray-800">{b.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => deleteBrandMutation.mutate(b.id)}
+                        className="p-1 text-gray-400 hover:text-red-600 rounded transition-colors cursor-pointer"
+                        title="O‘chirish"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );
