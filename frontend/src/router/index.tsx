@@ -20,6 +20,7 @@ import { ReportsPage } from '@/pages/reports/ReportsPage';
 import { EmployeesPage } from '@/pages/employees/EmployeesPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { AdminPage } from '@/pages/admin/AdminPage';
+import { PublicReceiptPage } from '@/pages/public/PublicReceiptPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { Card } from '@/components/ui/Card';
 
@@ -47,6 +48,9 @@ export const router = createBrowserRouter([
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
     ],
   },
+
+  // Public electronic receipt page (opened via receipt QR code)
+  { path: '/receipt/:saleNumber', element: <PublicReceiptPage /> },
 
   // Protected app routes
   {

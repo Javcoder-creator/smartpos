@@ -28,6 +28,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
@@ -36,6 +37,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
 import { offlineSync, PendingSale } from '@/lib/offlineSync';
+import { useAuthStore } from '@/store/authStore';
 
 interface CartItem {
   id: string; // product id
@@ -60,6 +62,7 @@ interface CustomerType {
 
 export const POSPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
 
   // Search & Scanner
   const [searchQuery, setSearchQuery] = useState('');
@@ -1193,9 +1196,15 @@ export const POSPage: React.FC = () => {
               className="bg-white p-4 border border-dashed border-gray-300 rounded-lg font-mono text-xs text-gray-800 space-y-2.5 max-w-sm mx-auto shadow-inner"
             >
               <div className="text-center border-b border-gray-200 pb-2">
-                <h3 className="text-sm font-black text-gray-900 tracking-wider">SMARTPOS SHOP</h3>
-                <p className="text-[10px] text-gray-500 mt-0.5">{completedSale.branch?.name || 'Markaziy filial'}</p>
-                <p className="text-[10px] text-gray-500">{completedSale.branch?.phone || '+998 71 200 00 00'}</p>
+                <h3 className="text-sm font-black text-gray-900 tracking-wider uppercase">
+                  {completedSale.business?.name || user?.businessName || 'SMARTPOS'}
+                </h3>
+                <p className="text-[10px] text-gray-500 mt-0.5">{completedSale.branch?.name || 'Asosiy filial'}</p>
+                {(completedSale.branch?.phone || completedSale.business?.phone) && (
+                  <p className="text-[10px] text-gray-500">
+                    {completedSale.branch?.phone || completedSale.business?.phone}
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-between text-[10px] text-gray-500">
@@ -1216,7 +1225,7 @@ export const POSPage: React.FC = () => {
                     <div className="truncate max-w-[170px]">
                       {it.product?.name || 'Mahsulot'}
                       <div className="text-[9px] text-gray-400">
-                        {it.quantity} × {Number(it.unitPrice).toLocaleString()}
+                        {Number(it.quantity)} × {Number(it.unitPrice).toLocaleString()}
                       </div>
                     </div>
                     <span className="font-bold">{Number(it.totalPrice).toLocaleString()}</span>
@@ -1258,10 +1267,32 @@ export const POSPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Footer */}
-              <div className="text-center pt-2 border-t border-gray-200 text-[10px] text-gray-500">
-                <p>Xaridingiz uchun rahmat!</p>
-                <p className="text-[8px] text-gray-400 mt-0.5">SMARTPOS SaaS Platform</p>
+              {/* QR Code & Footer */}
+              <div className="text-center pt-2.5 border-t border-dashed border-gray-300 text-[10px] text-gray-500 flex flex-col items-center gap-1.5">
+                {completedSale.saleNumber && (
+                  <>
+                    <div className="p-1.5 bg-white border border-gray-200 rounded-lg">
+                      <QRCodeSVG
+                        value={`${window.location.origin}/receipt/${encodeURIComponent(completedSale.saleNumber)}`}
+                        size={104}
+                        level="M"
+                      />
+                    </div>
+                    <p className="text-[9px] text-gray-500">Elektron chekni tekshirish uchun skanerlang</p>
+                    {!completedSale.isOffline && (
+                      <a
+                        href={`/receipt/${encodeURIComponent(completedSale.saleNumber)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[9px] font-sans font-medium text-emerald-600 hover:underline print:hidden"
+                      >
+                        Elektron chekni ochish ↗
+                      </a>
+                    )}
+                  </>
+                )}
+                <p className="pt-0.5">Xaridingiz uchun rahmat!</p>
+                <p className="text-[8px] text-gray-400">SMARTPOS SaaS Platform</p>
               </div>
             </div>
 

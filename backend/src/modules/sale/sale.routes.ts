@@ -6,6 +6,9 @@ import { requirePermission } from '../../middleware/authorize';
 
 const router = Router();
 
+// Public electronic receipt verification (opened by scanning receipt QR code)
+router.get('/public/receipt/:saleNumber', SaleController.getPublicReceipt);
+
 router.use(authenticate);
 router.use(tenantMiddleware);
 

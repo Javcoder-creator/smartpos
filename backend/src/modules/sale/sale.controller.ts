@@ -78,4 +78,13 @@ export class SaleController {
       next(error);
     }
   }
+
+  static async getPublicReceipt(req: Request, res: Response, next: NextFunction) {
+    try {
+      const receipt = await SaleService.getPublicReceiptByNumber(String(req.params.saleNumber));
+      return sendSuccess(res, receipt, 'Elektron chek ma’lumotlari');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

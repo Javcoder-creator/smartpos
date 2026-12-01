@@ -8,6 +8,7 @@ import {
   Product,
   Warehouse,
   Branch,
+  Business,
   User,
   Customer,
   CashierShift,
@@ -793,7 +794,8 @@ export class SaleService {
       offset,
       order: [['createdAt', 'DESC']],
       include: [
-        { model: Branch, as: 'branch', attributes: ['id', 'name'] },
+        { model: Business, as: 'business', attributes: ['id', 'name', 'phone', 'address'] },
+        { model: Branch, as: 'branch', attributes: ['id', 'name', 'phone', 'address'] },
         { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName', 'phone'] },
         { model: User, as: 'cashier', attributes: ['id', 'firstName', 'lastName'] },
         { model: Payment, as: 'payments' },
@@ -819,6 +821,7 @@ export class SaleService {
     const sale = await Sale.findOne({
       where: { id, businessId },
       include: [
+        { model: Business, as: 'business', attributes: ['id', 'name', 'phone', 'address'] },
         { model: Branch, as: 'branch', attributes: ['id', 'name', 'address', 'phone'] },
         { model: Customer, as: 'customer', attributes: ['id', 'firstName', 'lastName', 'phone', 'balance', 'loyaltyPoints'] },
         { model: User, as: 'cashier', attributes: ['id', 'firstName', 'lastName', 'email'] },
@@ -836,5 +839,70 @@ export class SaleService {
     }
 
     return sale;
+  }
+
+  /**
+   * Public read-only electronic receipt verification by saleNumber (used when scanning receipt QR code)
+   */
+  static async getPublicReceiptByNumber(saleNumber: string) {
+    const normalized = String(saleNumber || '').trim();
+    if (!normalized || normalized.length > 64) {
+      throw new AppError('Chek raqami noto‘g‘ri', 400);
+    }
+
+    const sale = await Sale.findOne({
+      where: { saleNumber: normalized },
+      include: [
+        { model: Business, as: 'business', attributes: ['name', 'phone', 'address'] },
+        { model: Branch, as: 'branch', attributes: ['name', 'phone', 'address'] },
+        { model: Payment, as: 'payments', attributes: ['method', 'amount'] },
+        {
+          model: SaleItem,
+          as: 'items',
+          attributes: ['id', 'quantity', 'unitPrice', 'discountAmount', 'totalPrice'],
+          include: [{ model: Product, as: 'product', attributes: ['name', 'unit'] }],
+        },
+      ],
+    });
+
+    if (!sale || sale.status === 'held') {
+      throw new AppError('Elektron chek topilmadi', 404);
+    }
+
+    const plain = sale.toJSON() as any;
+
+    return {
+      saleNumber: plain.saleNumber,
+      status: plain.status,
+      createdAt: plain.completedAt || plain.createdAt,
+      subtotal: Number(plain.subtotal || 0),
+      discountAmount: Number(plain.discountAmount || 0),
+      totalAmount: Number(plain.totalAmount || 0),
+      paidAmount: Number(plain.paidAmount || 0),
+      changeAmount: Number(plain.changeAmount || 0),
+      debtAmount: Number(plain.debtAmount || 0),
+      business: {
+        name: plain.business?.name || 'SMARTPOS',
+        phone: plain.business?.phone || null,
+        address: plain.business?.address || null,
+      },
+      branch: {
+        name: plain.branch?.name || null,
+        phone: plain.branch?.phone || null,
+        address: plain.branch?.address || null,
+      },
+      items: (plain.items || []).map((it: any) => ({
+        name: it.product?.name || 'Mahsulot',
+        unit: it.product?.unit || 'dona',
+        quantity: Number(it.quantity || 0),
+        unitPrice: Number(it.unitPrice || 0),
+        discountAmount: Number(it.discountAmount || 0),
+        totalPrice: Number(it.totalPrice || 0),
+      })),
+      payments: (plain.payments || []).map((p: any) => ({
+        method: p.method,
+        amount: Number(p.amount || 0),
+      })),
+    };
   }
 }

@@ -17,6 +17,7 @@ import {
   Printer,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
@@ -24,9 +25,11 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton, EmptyState } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
+import { useAuthStore } from '@/store/authStore';
 
 export const SalesPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
 
   // Filters
   const [search, setSearch] = useState('');
@@ -319,69 +322,105 @@ export const SalesPage: React.FC = () => {
       >
         {selectedSaleForView && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 rounded-lg text-xs">
-              <div>
-                <span className="text-gray-500">Filial:</span>
-                <p className="font-bold text-gray-800">{selectedSaleForView.branch?.name}</p>
-                <span className="text-gray-500 mt-1 block">Kassir:</span>
-                <p className="font-bold text-gray-800">{selectedSaleForView.cashier?.firstName}</p>
-              </div>
-              <div>
-                <span className="text-gray-500">Mijoz:</span>
-                <p className="font-bold text-gray-800">
-                  {selectedSaleForView.customer?.firstName || 'Oddiy xaridor'}
+            <div id="printable-receipt" className="space-y-4">
+              <div className="text-center border-b border-gray-200 pb-2">
+                <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider">
+                  {selectedSaleForView.business?.name || user?.businessName || 'SMARTPOS'}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  {selectedSaleForView.branch?.name || 'Asosiy filial'} • {selectedSaleForView.saleNumber}
                 </p>
-                <div className="mt-2">{getStatusBadge(selectedSaleForView.status)}</div>
               </div>
-            </div>
 
-            {/* Items Table */}
-            <div className="border border-gray-100 rounded-lg overflow-hidden">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-gray-100 text-gray-600 font-semibold">
-                  <tr>
-                    <th className="p-2.5">Mahsulot</th>
-                    <th className="p-2.5 text-right">Miqdor</th>
-                    <th className="p-2.5 text-right">Narx</th>
-                    <th className="p-2.5 text-right">Jami</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {selectedSaleForView.items?.map((it: any) => (
-                    <tr key={it.id}>
-                      <td className="p-2.5 font-medium text-gray-900">{it.product?.name}</td>
-                      <td className="p-2.5 text-right font-bold">
-                        {it.quantity} {it.unit}
-                      </td>
-                      <td className="p-2.5 text-right">{Number(it.unitPrice).toLocaleString()} UZS</td>
-                      <td className="p-2.5 text-right font-bold text-gray-900">
-                        {Number(it.totalPrice).toLocaleString()} UZS
-                      </td>
+              <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 rounded-lg text-xs">
+                <div>
+                  <span className="text-gray-500">Filial:</span>
+                  <p className="font-bold text-gray-800">{selectedSaleForView.branch?.name}</p>
+                  <span className="text-gray-500 mt-1 block">Kassir:</span>
+                  <p className="font-bold text-gray-800">{selectedSaleForView.cashier?.firstName}</p>
+                </div>
+                <div>
+                  <span className="text-gray-500">Mijoz:</span>
+                  <p className="font-bold text-gray-800">
+                    {selectedSaleForView.customer?.firstName || 'Oddiy xaridor'}
+                  </p>
+                  <div className="mt-2">{getStatusBadge(selectedSaleForView.status)}</div>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <div className="border border-gray-100 rounded-lg overflow-hidden">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-gray-100 text-gray-600 font-semibold">
+                    <tr>
+                      <th className="p-2.5">Mahsulot</th>
+                      <th className="p-2.5 text-right">Miqdor</th>
+                      <th className="p-2.5 text-right">Narx</th>
+                      <th className="p-2.5 text-right">Jami</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Summary */}
-            <div className="bg-gray-50 p-3 rounded-lg space-y-1 text-xs">
-              <div className="flex justify-between">
-                <span>Oraliq summa:</span>
-                <span className="font-semibold">{Number(selectedSaleForView.subtotal).toLocaleString()} UZS</span>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {selectedSaleForView.items?.map((it: any) => (
+                      <tr key={it.id}>
+                        <td className="p-2.5 font-medium text-gray-900">{it.product?.name}</td>
+                        <td className="p-2.5 text-right font-bold">
+                          {Number(it.quantity)} {it.product?.unit || it.unit || 'dona'}
+                        </td>
+                        <td className="p-2.5 text-right">{Number(it.unitPrice).toLocaleString()} UZS</td>
+                        <td className="p-2.5 text-right font-bold text-gray-900">
+                          {Number(it.totalPrice).toLocaleString()} UZS
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              {Number(selectedSaleForView.discountAmount) > 0 && (
-                <div className="flex justify-between text-emerald-600">
-                  <span>Chegirma:</span>
-                  <span>-{Number(selectedSaleForView.discountAmount).toLocaleString()} UZS</span>
+
+              {/* Summary */}
+              <div className="bg-gray-50 p-3 rounded-lg space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span>Oraliq summa:</span>
+                  <span className="font-semibold">{Number(selectedSaleForView.subtotal).toLocaleString()} UZS</span>
+                </div>
+                {Number(selectedSaleForView.discountAmount) > 0 && (
+                  <div className="flex justify-between text-emerald-600">
+                    <span>Chegirma:</span>
+                    <span>-{Number(selectedSaleForView.discountAmount).toLocaleString()} UZS</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-bold text-gray-900 border-t pt-1">
+                  <span>Yakuniy summa:</span>
+                  <span>{Number(selectedSaleForView.totalAmount).toLocaleString()} UZS</span>
+                </div>
+              </div>
+
+              {/* Receipt QR Code */}
+              {selectedSaleForView.saleNumber && (
+                <div className="pt-2 border-t border-dashed border-gray-200 flex flex-col items-center text-center gap-1.5">
+                  <div className="p-2 bg-white border border-gray-200 rounded-xl">
+                    <QRCodeSVG
+                      value={`${window.location.origin}/receipt/${encodeURIComponent(selectedSaleForView.saleNumber)}`}
+                      size={104}
+                      level="M"
+                    />
+                  </div>
+                  <p className="text-[11px] text-gray-500">Elektron chekni tekshirish uchun QR kodni skanerlang</p>
+                  <a
+                    href={`/receipt/${encodeURIComponent(selectedSaleForView.saleNumber)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[11px] font-medium text-emerald-600 hover:underline print:hidden"
+                  >
+                    Elektron chekni ochish ↗
+                  </a>
                 </div>
               )}
-              <div className="flex justify-between text-sm font-bold text-gray-900 border-t pt-1">
-                <span>Yakuniy summa:</span>
-                <span>{Number(selectedSaleForView.totalAmount).toLocaleString()} UZS</span>
-              </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-between items-center gap-2 pt-2 print:hidden">
+              <Button variant="outline" size="sm" onClick={() => window.print()} leftIcon={<Printer className="w-4 h-4" />}>
+                Chop etish
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setSelectedSaleForView(null)}>
                 Yopish
               </Button>
