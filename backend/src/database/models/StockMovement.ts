@@ -115,6 +115,16 @@ export class StockMovement extends Model<StockMovementAttributes, Partial<StockM
         tableName: 'stock_movements',
         timestamps: true,
         underscored: true,
+        indexes: [
+          {
+            name: 'idx_stock_movements_biz_prod_wh',
+            fields: ['business_id', 'product_id', 'warehouse_id'],
+          },
+          {
+            name: 'idx_stock_movements_biz_created',
+            fields: ['business_id', 'created_at'],
+          },
+        ],
       }
     );
     return StockMovement;

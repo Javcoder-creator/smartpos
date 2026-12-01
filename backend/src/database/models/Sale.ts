@@ -148,6 +148,10 @@ export class Sale extends Model<SaleAttributes, Partial<SaleAttributes>> impleme
             unique: true,
             fields: ['business_id', 'sale_number'],
           },
+          {
+            name: 'idx_sales_biz_status_created',
+            fields: ['business_id', 'status', 'created_at'],
+          },
         ],
       }
     );

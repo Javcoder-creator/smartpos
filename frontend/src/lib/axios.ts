@@ -10,6 +10,7 @@ const api = axios.create({
   baseURL: resolvedBaseUrl,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true,
+  timeout: 20000,
 });
 
 api.interceptors.request.use((config) => {
@@ -46,6 +47,14 @@ api.interceptors.response.use(
 
     if (error.response?.data?.error?.message && !error.response.data.message) {
       error.response.data.message = error.response.data.error.message;
+    } else if (!error.response) {
+      const fallbackMsg =
+        error.code === 'ECONNABORTED'
+          ? 'Server javob berishi kechikdi. Internet aloqasini tekshiring'
+          : 'Server bilan aloqa uzildi. Internetni tekshiring';
+      error.response = {
+        data: { message: fallbackMsg, error: { message: fallbackMsg } },
+      };
     }
 
     return Promise.reject(error);

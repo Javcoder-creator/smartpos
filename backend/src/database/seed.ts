@@ -16,8 +16,25 @@ import { clearPermissionCache } from '../middleware/authorize';
 
 export async function runSeeds() {
   console.log('🌱 Starting database seeding...');
-  await sequelize.sync({ alter: true });
-  console.log('✅ Database models synchronized');
+  const shouldAlter =
+    process.env.DB_SYNC_ALTER === 'true' || process.env.NODE_ENV !== 'production';
+  await sequelize.sync({ alter: shouldAlter });
+  console.log(`✅ Database models synchronized (alter=${shouldAlter})`);
+
+  // Ensure critical composite indexes exist even when alter=false in production
+  try {
+    await sequelize.query(
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_biz_prod_wh ON stock_movements (business_id, product_id, warehouse_id)'
+    );
+    await sequelize.query(
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_biz_created ON stock_movements (business_id, created_at DESC)'
+    );
+    await sequelize.query(
+      'CREATE INDEX IF NOT EXISTS idx_sales_biz_status_created ON sales (business_id, status, created_at DESC)'
+    );
+  } catch (idxErr) {
+    console.warn('⚠️ Composite index check warning:', idxErr);
+  }
 
   // 1. Roles
   const rolesData = [
