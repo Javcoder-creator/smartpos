@@ -62,4 +62,17 @@ export class AdminController {
       next(error);
     }
   }
+
+  static async resetOwnerPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await AdminService.resetBusinessOwnerPassword(
+        String(req.params.id),
+        req.user!.id,
+        req.body || {}
+      );
+      return sendSuccess(res, result, 'Biznes egasi paroli muvaffaqiyatli tiklandi');
+    } catch (error) {
+      next(error);
+    }
+  }
 }

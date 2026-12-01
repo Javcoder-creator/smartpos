@@ -24,6 +24,14 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRY: z.string().default('15m'),
   JWT_REFRESH_EXPIRY: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('*'),
+  FRONTEND_URL: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().default(587),
+  SMTP_SECURE: z.string().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().default('SMARTPOS <onboarding@resend.dev>'),
   CLICK_SECRET_KEY: z.string().default('click_test_secret'),
   PAYME_KEY: z.string().default('payme_test_secret'),
 });
@@ -39,4 +47,13 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+const resolvedFrontendUrl =
+  parsed.data.FRONTEND_URL?.trim() ||
+  (parsed.data.NODE_ENV === 'production'
+    ? 'https://smartpos-ashy.vercel.app'
+    : 'http://localhost:5173');
+
+export const env = {
+  ...parsed.data,
+  FRONTEND_URL: resolvedFrontendUrl.replace(/\/$/, ''),
+};

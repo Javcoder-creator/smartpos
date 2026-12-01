@@ -1,15 +1,22 @@
 import { Op } from 'sequelize';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import { v4 as uuidv4 } from 'uuid';
 import {
   sequelize,
   Business,
   Subscription,
   SubscriptionPlan,
   User,
+  Role,
   Sale,
   Branch,
+  AuditLog,
 } from '../../database/models';
 import { AppError } from '../../utils/AppError';
+import { env } from '../../config/env';
 import { parsePagination, buildPaginationMeta } from '../../utils/pagination';
+import { isMailConfigured, sendTemporaryPasswordEmail } from '../../utils/mailer';
 
 export class AdminService {
   /**
@@ -93,7 +100,12 @@ export class AdminService {
           include: [{ model: SubscriptionPlan, as: 'plan' }],
         },
         { model: Branch, as: 'branches', attributes: ['id', 'name'] },
-        { model: User, as: 'users', attributes: ['id', 'firstName', 'lastName', 'email', 'phone', 'roleId'] },
+        {
+          model: User,
+          as: 'users',
+          attributes: ['id', 'firstName', 'lastName', 'email', 'phone', 'roleId', 'isActive'],
+          include: [{ model: Role, as: 'role', attributes: ['id', 'name', 'slug'] }],
+        },
       ],
       distinct: true,
     });
@@ -101,6 +113,110 @@ export class AdminService {
     return {
       businesses,
       meta: buildPaginationMeta(count, page, limit),
+    };
+  }
+
+  /**
+   * Generate a readable, cryptographically random temporary password (e.g. SP-7K9M4X2P)
+   */
+  private static generateTempPassword(): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.randomBytes(8);
+    let suffix = '';
+    for (let i = 0; i < 8; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+    return `SP-${suffix}`;
+  }
+
+  /**
+   * Super Admin reset of a business owner's (or tenant user's) password
+   */
+  static async resetBusinessOwnerPassword(
+    businessId: string,
+    adminUserId: string,
+    data: { userId?: string; newPassword?: string; sendEmail?: boolean } = {}
+  ) {
+    const business = await Business.findByPk(businessId);
+    if (!business) {
+      throw new AppError('Tashkilot topilmadi', 404);
+    }
+
+    let targetUser: User | null = null;
+    if (data.userId) {
+      targetUser = await User.findOne({
+        where: { id: data.userId, businessId },
+        include: [{ model: Role, as: 'role', attributes: ['id', 'name', 'slug'] }],
+      });
+    } else {
+      const users = await User.findAll({
+        where: { businessId },
+        include: [{ model: Role, as: 'role', attributes: ['id', 'name', 'slug'] }],
+        order: [['createdAt', 'ASC']],
+      });
+      targetUser =
+        users.find((u) => (u as any).role?.slug === 'business_owner') ||
+        users.find((u) => (u as any).role?.slug !== 'super_admin') ||
+        null;
+    }
+
+    if (!targetUser) {
+      throw new AppError('Ushbu korxona uchun foydalanuvchi topilmadi', 404);
+    }
+
+    if ((targetUser as any).role?.slug === 'super_admin') {
+      throw new AppError('Super Admin parolini bu yerdan tiklash taqiqlangan', 403);
+    }
+
+    const customPassword = data.newPassword?.trim();
+    if (customPassword && customPassword.length < 6) {
+      throw new AppError('Yangi parol kamida 6 ta belgidan iborat bo‘lishi kerak', 400);
+    }
+
+    const plainPassword = customPassword || this.generateTempPassword();
+    const hashedPassword = await bcrypt.hash(plainPassword, 10);
+
+    await targetUser.update({
+      password: hashedPassword,
+      refreshToken: undefined,
+    });
+
+    try {
+      await AuditLog.create({
+        id: uuidv4(),
+        businessId,
+        userId: adminUserId,
+        action: 'ADMIN_RESET_PASSWORD',
+        entity: 'user',
+        entityId: targetUser.id,
+        newValues: { targetEmail: targetUser.email },
+      });
+    } catch {
+      // Do not fail password reset if audit insert encounters an issue
+    }
+
+    let emailSent = false;
+    if (data.sendEmail !== false && isMailConfigured()) {
+      const mailRes = await sendTemporaryPasswordEmail({
+        to: targetUser.email,
+        firstName: targetUser.firstName,
+        businessName: business.name,
+        temporaryPassword: plainPassword,
+      });
+      emailSent = mailRes.sent;
+    }
+
+    return {
+      businessId: business.id,
+      businessName: business.name,
+      userId: targetUser.id,
+      firstName: targetUser.firstName,
+      lastName: targetUser.lastName,
+      email: targetUser.email,
+      phone: targetUser.phone,
+      temporaryPassword: plainPassword,
+      emailSent,
+      loginUrl: `${env.FRONTEND_URL}/login`,
     };
   }
 

@@ -15,6 +15,11 @@ import {
   CreditCard,
   Layers,
   Sparkles,
+  KeyRound,
+  Copy,
+  Eye,
+  EyeOff,
+  Mail,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
@@ -37,6 +42,12 @@ export const AdminPage: React.FC = () => {
   // Modals
   const [selectedBusinessForSub, setSelectedBusinessForSub] = useState<any>(null);
   const [selectedPlanForEdit, setSelectedPlanForEdit] = useState<any>(null);
+  const [selectedBusinessForReset, setSelectedBusinessForReset] = useState<any>(null);
+  const [resetTargetUserId, setResetTargetUserId] = useState('');
+  const [resetCustomPassword, setResetCustomPassword] = useState('');
+  const [resetSendEmail, setResetSendEmail] = useState(true);
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetResult, setResetResult] = useState<any>(null);
 
   // Sub Form
   const [subFormPlanId, setSubFormPlanId] = useState('');
@@ -134,6 +145,49 @@ export const AdminPage: React.FC = () => {
       toast.error(err.response?.data?.message || 'Tarifni yangilashda xatolik');
     },
   });
+
+  // 7. Reset Owner / Tenant User Password Mutation
+  const resetPasswordMutation = useMutation({
+    mutationFn: async ({ businessId, payload }: { businessId: string; payload: any }) => {
+      const res = await api.post(`/admin/businesses/${businessId}/reset-owner-password`, payload);
+      return res.data.data;
+    },
+    onSuccess: (data) => {
+      setResetResult(data);
+      toast.success('Parol muvaffaqiyatli tiklandi');
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.message || 'Parolni tiklashda xatolik');
+    },
+  });
+
+  const getBusinessOwner = (b: any) => {
+    const users = Array.isArray(b.users) ? b.users : [];
+    return (
+      users.find((u: any) => u.role?.slug === 'business_owner') ||
+      users.find((u: any) => u.role?.slug !== 'super_admin') ||
+      null
+    );
+  };
+
+  const openResetModal = (b: any) => {
+    const owner = getBusinessOwner(b);
+    setSelectedBusinessForReset(b);
+    setResetTargetUserId(owner?.id || '');
+    setResetCustomPassword('');
+    setResetSendEmail(true);
+    setShowResetPassword(false);
+    setResetResult(null);
+  };
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${label} nusxalandi`);
+    } catch {
+      toast.error('Nusxalashda xatolik');
+    }
+  };
 
   const openSubModal = (b: any) => {
     setSelectedBusinessForSub(b);
@@ -309,6 +363,7 @@ export const AdminPage: React.FC = () => {
                 <thead className="bg-gray-50/75 text-xs uppercase text-gray-500 border-b border-gray-100 font-semibold tracking-wider">
                   <tr>
                     <th className="py-3.5 px-4">Korxona</th>
+                    <th className="py-3.5 px-4">Biznes egasi (Login)</th>
                     <th className="py-3.5 px-4">Obuna tarifi</th>
                     <th className="py-3.5 px-4">Filiallar / Xodimlar</th>
                     <th className="py-3.5 px-4 text-center">Akkaunt holati</th>
@@ -317,13 +372,40 @@ export const AdminPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-gray-700">
-                  {businesses.map((b) => (
+                  {businesses.map((b) => {
+                    const owner = getBusinessOwner(b);
+                    return (
                     <tr key={b.id} className="hover:bg-gray-50/60 transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-gray-900">{b.name}</div>
                         <div className="text-[11px] text-gray-400 font-mono mt-0.5">
-                          ID: {b.slug} | {b.email || b.phone || 'Aloqa yo‘q'}
+                          ID: {b.slug}
                         </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {owner ? (
+                          <div className="space-y-0.5">
+                            <div className="text-xs font-semibold text-gray-900">
+                              {owner.firstName} {owner.lastName || ''}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] font-mono text-blue-700">
+                              <span>{owner.email}</span>
+                              <button
+                                type="button"
+                                onClick={() => copyText(owner.email, 'Login (email)')}
+                                title="Loginni nusxalash"
+                                className="text-gray-400 hover:text-blue-700 cursor-pointer"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {(owner.phone || b.phone) && (
+                              <div className="text-[10px] text-gray-400">{owner.phone || b.phone}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-400">{b.email || 'Egasi topilmadi'}</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <Badge variant="info">
@@ -348,6 +430,16 @@ export const AdminPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openResetModal(b)}
+                            title="Parolni tiklash"
+                            className="h-8 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 gap-1"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            Parol
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -376,7 +468,8 @@ export const AdminPage: React.FC = () => {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -592,6 +685,170 @@ export const AdminPage: React.FC = () => {
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Modal: Reset Business Owner / User Password */}
+      <Modal
+        isOpen={!!selectedBusinessForReset}
+        onClose={() => {
+          setSelectedBusinessForReset(null);
+          setResetResult(null);
+        }}
+        title={`Parolni tiklash: ${selectedBusinessForReset?.name || ''}`}
+      >
+        {selectedBusinessForReset && (
+          resetResult ? (
+            <div className="space-y-4">
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2 text-xs">
+                <div className="flex items-center gap-2 font-bold text-emerald-800">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Vaqtinchalik parol yaratildi!</span>
+                </div>
+                <div className="space-y-1.5 pt-1 text-gray-800">
+                  <div className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-emerald-100">
+                    <div>
+                      <span className="text-[10px] text-gray-400 block">Login (Email)</span>
+                      <span className="font-mono font-bold text-gray-900">{resetResult.email}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(resetResult.email, 'Login')}
+                      className="p-1.5 text-gray-400 hover:text-emerald-700 cursor-pointer"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-emerald-100">
+                    <div>
+                      <span className="text-[10px] text-gray-400 block">Vaqtinchalik parol</span>
+                      <span className="font-mono font-black text-emerald-700 text-sm">
+                        {resetResult.temporaryPassword}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(resetResult.temporaryPassword, 'Parol')}
+                      className="p-1.5 text-gray-400 hover:text-emerald-700 cursor-pointer"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-emerald-700 pt-1">
+                  {resetResult.emailSent
+                    ? 'Email orqali ham yuborildi.'
+                    : 'Ushbu ma’lumotlarni biznes egasiga Telegram yoki SMS orqali yuboring.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  onClick={() =>
+                    copyText(
+                      `SMARTPOS kirish ma’lumotlari (${resetResult.businessName}):\nSayt: ${resetResult.loginUrl}\nLogin: ${resetResult.email}\nVaqtinchalik parol: ${resetResult.temporaryPassword}\n(Kirgach Sozlamalar bo‘limidan parolni o‘zgartiring)`,
+                      'Tayyor xabar'
+                    )
+                  }
+                  className="gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Telegram/SMS xabarini nusxalash
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedBusinessForReset(null);
+                    setResetResult(null);
+                  }}
+                >
+                  Yopish
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                resetPasswordMutation.mutate({
+                  businessId: selectedBusinessForReset.id,
+                  payload: {
+                    userId: resetTargetUserId || undefined,
+                    newPassword: resetCustomPassword.trim() || undefined,
+                    sendEmail: resetSendEmail,
+                  },
+                });
+              }}
+              className="space-y-4"
+            >
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-gray-700">Foydalanuvchi (Login)</label>
+                <select
+                  value={resetTargetUserId}
+                  onChange={(e) => setResetTargetUserId(e.target.value)}
+                  className="w-full text-xs rounded-lg border border-gray-300 p-2.5 bg-white outline-none focus:border-blue-500"
+                >
+                  {(selectedBusinessForReset.users || [])
+                    .filter((u: any) => u.role?.slug !== 'super_admin')
+                    .map((u: any) => (
+                      <option key={u.id} value={u.id}>
+                        {u.firstName} {u.lastName || ''} — {u.email} ({u.role?.name || 'Xodim'})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <Input
+                label="Yangi vaqtinchalik parol (bo‘sh qolsa avtomatik yaratiladi)"
+                type={showResetPassword ? 'text' : 'password'}
+                placeholder="Masalan: SP-7K9M4X2P (ixtiyoriy)"
+                value={resetCustomPassword}
+                onChange={(e) => setResetCustomPassword(e.target.value)}
+                rightIcon={
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword((v) => !v)}
+                    className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                }
+              />
+
+              <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={resetSendEmail}
+                  onChange={(e) => setResetSendEmail(e.target.checked)}
+                  className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <Mail className="w-3.5 h-3.5 text-gray-400" />
+                <span>Email orqali ham yuborish (SMTP / Resend ulangan bo‘lsa)</span>
+              </label>
+
+              <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSelectedBusinessForReset(null)}
+                >
+                  Bekor qilish
+                </Button>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  isLoading={resetPasswordMutation.isPending}
+                >
+                  Parolni tiklash
+                </Button>
+              </div>
+            </form>
+          )
         )}
       </Modal>
     </div>

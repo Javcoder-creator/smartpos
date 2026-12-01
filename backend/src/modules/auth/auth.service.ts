@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { Op } from 'sequelize';
 import { v4 as uuidv4 } from 'uuid';
 import {
   sequelize,
@@ -12,6 +13,8 @@ import {
   AuditLog,
 } from '../../database/models';
 import { AppError } from '../../utils/AppError';
+import { env } from '../../config/env';
+import { sendPasswordResetEmail } from '../../utils/mailer';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -362,16 +365,22 @@ export class AuthService {
   }
 
   static async forgotPassword(email: string) {
-    const user = await User.findOne({ where: { email } });
-    if (!user) {
-      // Return success for security to not leak registered emails
-      return { message: 'Agar ushbu email ro‘yxatdan o‘tgan bo‘lsa, tiklash havolasi yuborildi' };
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ where: { email: { [Op.iLike]: normalizedEmail }, isActive: true } });
+
+    if (user) {
+      const token = generateResetToken({ id: user.id, email: user.email });
+      const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`;
+      await sendPasswordResetEmail({
+        to: user.email,
+        firstName: user.firstName,
+        resetUrl,
+      });
     }
 
-    const token = generateResetToken({ id: user.id, email: user.email });
+    // Never leak whether email exists and never return resetToken in HTTP response
     return {
-      message: 'Parolni tiklash havolasi tayyorlandi',
-      resetToken: token, // Returned for dev/testing environment
+      message: 'Agar ushbu email tizimda ro‘yxatdan o‘tgan bo‘lsa, unga parolni tiklash havolasi yuborildi',
     };
   }
 
@@ -380,17 +389,17 @@ export class AuthService {
     try {
       decoded = verifyResetToken(token);
     } catch {
-      throw new AppError('Yaroqsiz yoki muddati o‘tgan tiklash tokeni', 400);
+      throw new AppError('Yaroqsiz yoki muddati o‘tgan tiklash havolasi', 400);
     }
 
-    const user = await User.findByPk(decoded.id);
+    const user = await User.findOne({ where: { id: decoded.id, isActive: true } });
     if (!user) {
-      throw new AppError('Foydalanuvchi topilmadi', 404);
+      throw new AppError('Foydalanuvchi topilmadi yoki bloklangan', 404);
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     await user.update({ password: hashedPassword, refreshToken: undefined });
 
-    return { success: true, message: 'Parol muvaffaqiyatli yangilandi' };
+    return { success: true, message: 'Parol muvaffaqiyatli yangilandi. Endi yangi parol bilan kiring.' };
   }
 }
