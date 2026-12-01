@@ -31,6 +31,9 @@ import { notificationRoutes } from './modules/notification';
 
 const app = express();
 
+// Trust first reverse proxy (Render / Nginx / Vercel) for accurate client IP & rate limiting
+app.set('trust proxy', 1);
+
 // Security
 app.use(helmet());
 
