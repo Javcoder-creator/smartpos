@@ -10,18 +10,66 @@ export interface SendMailOptions {
 
 export interface SendMailResult {
   sent: boolean;
-  provider: 'resend' | 'smtp' | 'none';
+  provider: 'brevo' | 'resend' | 'smtp' | 'none';
   error?: string;
 }
 
 export function isMailConfigured(): boolean {
   return Boolean(
-    env.RESEND_API_KEY || (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS)
+    env.BREVO_API_KEY ||
+      env.RESEND_API_KEY ||
+      (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS)
   );
 }
 
+function parseFromHeader(fromValue: string): { name: string; email: string } {
+  const trimmed = (fromValue || '').trim();
+  const match = trimmed.match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^"|"$/g, '') || 'SMARTPOS',
+      email: match[2].trim(),
+    };
+  }
+  return { name: 'SMARTPOS', email: trimmed };
+}
+
 export async function sendMail(options: SendMailOptions): Promise<SendMailResult> {
-  // 1. Prefer Resend HTTP API when configured (reliable on cloud platforms like Render)
+  // 1. Brevo HTTP API (port 443 — works on Render Free tier and sends to ANY recipient with verified Gmail sender)
+  if (env.BREVO_API_KEY) {
+    try {
+      const sender = parseFromHeader(env.MAIL_FROM || env.SMTP_USER || '');
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': env.BREVO_API_KEY,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: sender.name, email: sender.email },
+          to: [{ email: options.to }],
+          subject: options.subject,
+          htmlContent: options.html,
+          textContent: options.text,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!response.ok) {
+        const body = await response.text();
+        console.error('[Mailer/Brevo] Failed to send email:', response.status, body);
+        return { sent: false, provider: 'brevo', error: `Brevo HTTP ${response.status}` };
+      }
+
+      return { sent: true, provider: 'brevo' };
+    } catch (err: any) {
+      console.error('[Mailer/Brevo] Error:', err?.message || err);
+      return { sent: false, provider: 'brevo', error: err?.message || 'Brevo error' };
+    }
+  }
+
+  // 2. Resend HTTP API (port 443 — works on Render Free tier)
   if (env.RESEND_API_KEY) {
     try {
       const response = await fetch('https://api.resend.com/emails', {
@@ -37,6 +85,7 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
           html: options.html,
           text: options.text,
         }),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!response.ok) {
@@ -52,7 +101,7 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
     }
   }
 
-  // 2. Fallback to SMTP via Nodemailer
+  // 3. Fallback to SMTP via Nodemailer (with strict timeouts so requests never hang)
   if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
     try {
       const secure =
@@ -64,6 +113,9 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
         host: env.SMTP_HOST,
         port: env.SMTP_PORT,
         secure,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
         auth: {
           user: env.SMTP_USER,
           pass: env.SMTP_PASS,
@@ -85,9 +137,9 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
     }
   }
 
-  // 3. Not configured — log safely in dev without exposing tokens to HTTP clients
+  // 4. Not configured — log safely in dev without exposing tokens to HTTP clients
   if (env.NODE_ENV !== 'production') {
-    console.warn(`[Mailer] Email provayder sozlanmagan (RESEND_API_KEY yoki SMTP_*). Qabul qiluvchi: ${options.to}`);
+    console.warn(`[Mailer] Email provayder sozlanmagan (BREVO_API_KEY, RESEND_API_KEY yoki SMTP_*). Qabul qiluvchi: ${options.to}`);
   }
   return { sent: false, provider: 'none', error: 'Email provayder sozlanmagan' };
 }
