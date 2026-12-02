@@ -145,9 +145,20 @@ const FAQS = [
 export const LandingPage: React.FC = () => {
   const { isAuthenticated } = useAuthStore();
 
-  // Logged-in users go straight to dashboard (important for installed PWA & bookmarks)
+  // Installed phone/desktop PWA app should never show the marketing landing page
+  const isStandaloneApp =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true);
+
+  // Logged-in users go straight to dashboard
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // Logged-out users inside installed PWA app go straight to login
+  if (isStandaloneApp) {
+    return <Navigate to="/login" replace />;
   }
 
   return (

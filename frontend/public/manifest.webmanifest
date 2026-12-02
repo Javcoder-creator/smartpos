@@ -3,7 +3,7 @@
   "name": "DokonPro — Savdo va Ombor Platformasi",
   "short_name": "DokonPro",
   "description": "Do‘konlar uchun zamonaviy bulutli POS kassa, ombor, nasiya va moliya boshqaruv tizimi",
-  "start_url": "/",
+  "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
