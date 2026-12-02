@@ -2,6 +2,7 @@ import React from 'react';
 import { Outlet } from 'react-router-dom';
 import { Globe } from 'lucide-react';
 import { useTranslation, Locale } from '@/i18n';
+import { PwaInstallButton } from '@/components/ui/PwaInstallButton';
 
 export const AuthLayout: React.FC = () => {
   const { locale, setLocale } = useTranslation();
@@ -37,9 +38,11 @@ export const AuthLayout: React.FC = () => {
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded-2xl shadow-2xl p-8 border border-white/10">
+        <div className="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 border border-white/10">
           <Outlet />
         </div>
+
+        <PwaInstallButton variant="auth" />
 
         {/* Footer */}
         <div className="text-center mt-6 text-xs text-gray-400">

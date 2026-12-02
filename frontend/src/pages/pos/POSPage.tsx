@@ -26,6 +26,7 @@ import {
   Wifi,
   WifiOff,
   RefreshCw,
+  Camera,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { QRCodeSVG } from 'qrcode.react';
@@ -34,6 +35,7 @@ import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { BarcodeScannerModal } from '@/components/ui/BarcodeScannerModal';
 import { Skeleton } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
 import { offlineSync, PendingSale } from '@/lib/offlineSync';
@@ -68,6 +70,7 @@ export const POSPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [mobilePosTab, setMobilePosTab] = useState<'catalog' | 'cart'>('catalog');
+  const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   // Cart State
@@ -359,31 +362,59 @@ export const POSPage: React.FC = () => {
     barcodeInputRef.current?.focus();
   };
 
-  // Handle barcode search / scanner submit
-  const handleBarcodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const query = searchQuery.trim().toLowerCase();
+  // Handle barcode lookup from either USB scanner / Enter or phone camera scanner
+  const lookupAndAddByCode = async (rawInput: string) => {
+    const trimmed = rawInput.trim();
+    const query = trimmed.toLowerCase();
     if (!query) return;
 
-    // Find exact match by barcode or SKU or name
-    const found = products.find(
+    // 1. Check loaded products first (barcodes array, barcode field, SKU, or exact name)
+    const foundLocal = products.find(
       (p) =>
         (p.barcode && p.barcode.toLowerCase() === query) ||
+        (Array.isArray(p.barcodes) &&
+          p.barcodes.some((b: any) => b.barcode?.toLowerCase() === query)) ||
         (p.sku && p.sku.toLowerCase() === query) ||
         p.name.toLowerCase() === query
     );
 
-    if (found) {
-      addToCart(found);
+    if (foundLocal) {
+      addToCart(foundLocal);
       setSearchQuery('');
-      toast.success(`"${found.name}" savatchaga qo‘shildi`);
-    } else if (products.length === 1) {
+      toast.success(`"${foundLocal.name}" savatchaga qo‘shildi`);
+      return;
+    }
+
+    // 2. Query backend barcode endpoint directly when online (covers products beyond first page)
+    if (navigator.onLine) {
+      try {
+        const res = await api.get(`/products/barcode/${encodeURIComponent(trimmed)}`);
+        const prod = res.data?.data;
+        if (prod) {
+          addToCart(prod);
+          setSearchQuery('');
+          toast.success(`"${prod.name}" savatchaga qo‘shildi`);
+          return;
+        }
+      } catch {
+        // Not found by barcode — fall through
+      }
+    }
+
+    if (products.length === 1 && searchQuery.trim().toLowerCase() === query) {
       addToCart(products[0]);
       setSearchQuery('');
       toast.success(`"${products[0].name}" savatchaga qo‘shildi`);
-    } else {
-      toast.error('Mahsulot topilmadi');
+      return;
     }
+
+    toast.error(`Shtrix-kod (${trimmed}) bo‘yicha mahsulot topilmadi`);
+  };
+
+  // Handle barcode search / scanner submit
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void lookupAndAddByCode(searchQuery);
   };
 
   // Open Payment Modal
@@ -768,21 +799,33 @@ export const POSPage: React.FC = () => {
         >
           {/* Scanner / Search Input */}
           <form onSubmit={handleBarcodeSubmit} className="mb-3 shrink-0">
-            <div className="relative">
-              <Barcode className="w-5 h-5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                ref={barcodeInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Shtrix-kod skaneri yoki mahsulot nomi / SKU bo‘yicha qidiruv (Enter)..."
-                className="w-full pl-11 pr-24 py-2.5 text-sm font-medium bg-gray-50 border border-gray-200 rounded-xl outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
-              />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Barcode className="w-5 h-5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  ref={barcodeInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Shtrix-kod yoki mahsulot nomi..."
+                  className="w-full pl-11 pr-20 py-2.5 text-sm font-medium bg-gray-50 border border-gray-200 rounded-xl outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                />
+                <button
+                  type="submit"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 transition cursor-pointer"
+                >
+                  Qidirish
+                </button>
+              </div>
+
               <button
-                type="submit"
-                className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 transition"
+                type="button"
+                onClick={() => setIsCameraScannerOpen(true)}
+                title="Kamera orqali shtrix-kod skanerlash"
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-[#1e3a5f] hover:bg-[#152a45] text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
               >
-                Qidirish
+                <Camera className="w-4 h-4 text-emerald-400" />
+                <span className="hidden sm:inline">Skaner</span>
               </button>
             </div>
           </form>
@@ -1568,6 +1611,18 @@ export const POSPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* MODAL 6: Phone Camera Barcode Scanner */}
+      <BarcodeScannerModal
+        isOpen={isCameraScannerOpen}
+        onClose={() => setIsCameraScannerOpen(false)}
+        onDetected={(code) => {
+          void lookupAndAddByCode(code);
+        }}
+        title="POS Kamera Skaneri"
+        subtitle="Mahsulot shtrix-kodini ramkaga tuting — savatchaga avtomatik tushadi"
+        allowContinuous={true}
+      />
     </div>
   );
 };

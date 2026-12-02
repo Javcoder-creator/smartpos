@@ -24,6 +24,7 @@ import {
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useAuthStore } from '@/store/authStore';
 import { useTranslation, Locale } from '@/i18n';
+import { PwaInstallButton } from '@/components/ui/PwaInstallButton';
 
 export const Sidebar: React.FC = () => {
   const { isCollapsed, isMobileOpen, toggle, closeMobile } = useSidebarStore();
@@ -172,7 +173,8 @@ export const Sidebar: React.FC = () => {
         )}
 
         {/* Footer Profile */}
-        <div className="p-3 border-t border-white/10 shrink-0 bg-[#152a45]">
+        <div className="p-3 border-t border-white/10 shrink-0 bg-[#152a45] space-y-2">
+          <PwaInstallButton variant="sidebar" collapsed={isCollapsed} />
           <div className={clsx('flex items-center gap-2 justify-between', isCollapsed && 'lg:justify-center')}>
             <div className={clsx('overflow-hidden', isCollapsed && 'lg:hidden')}>
               <p className="text-xs font-semibold text-white truncate">

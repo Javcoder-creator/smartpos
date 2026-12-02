@@ -12,12 +12,14 @@ import {
   Edit,
   FileSpreadsheet,
   Layers,
+  Camera,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { BarcodeScannerModal } from '@/components/ui/BarcodeScannerModal';
 import { Card } from '@/components/ui/Card';
 import { Skeleton, EmptyState } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
@@ -43,6 +45,7 @@ export const ProductsPage: React.FC = () => {
   const [newBrandName, setNewBrandName] = useState('');
   const [showInlineCat, setShowInlineCat] = useState(false);
   const [showInlineBrand, setShowInlineBrand] = useState(false);
+  const [scannerTarget, setScannerTarget] = useState<'search' | 'create' | null>(null);
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [adjustingProduct, setAdjustingProduct] = useState<any>(null);
   const [adjustQty, setAdjustQty] = useState('');
@@ -411,6 +414,16 @@ export const ProductsPage: React.FC = () => {
                 setPage(1);
               }}
               leftIcon={<Search className="w-4 h-4" />}
+              rightIcon={
+                <button
+                  type="button"
+                  onClick={() => setScannerTarget('search')}
+                  title="Kamera orqali qidirish"
+                  className="text-gray-400 hover:text-emerald-600 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
+              }
             />
           </div>
 
@@ -768,6 +781,16 @@ export const ProductsPage: React.FC = () => {
               value={formData.barcode}
               onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
               leftIcon={<BarcodeIcon className="w-4 h-4" />}
+              rightIcon={
+                <button
+                  type="button"
+                  onClick={() => setScannerTarget('create')}
+                  title="Kamera bilan shtrix-kod o‘qish"
+                  className="text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
+              }
             />
             <Input
               label="SKU (Artikul)"
@@ -1194,6 +1217,24 @@ export const ProductsPage: React.FC = () => {
           </form>
         </Modal>
       )}
+
+      {/* CAMERA BARCODE SCANNER MODAL */}
+      <BarcodeScannerModal
+        isOpen={scannerTarget !== null}
+        onClose={() => setScannerTarget(null)}
+        onDetected={(code) => {
+          if (scannerTarget === 'create') {
+            setFormData((prev) => ({ ...prev, barcode: code }));
+            toast.success(`Shtrix-kod o‘qildi: ${code}`);
+          } else if (scannerTarget === 'search') {
+            setSearch(code);
+            setPage(1);
+          }
+          setScannerTarget(null);
+        }}
+        title="Shtrix-kod skaneri"
+        subtitle="Mahsulot shtrix-kodini kamera ramkasiga tuting"
+      />
     </div>
   );
 };
