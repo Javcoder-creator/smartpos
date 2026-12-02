@@ -28,9 +28,11 @@ export const AuthLayout: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Brand header */}
         <div className="text-center mb-8">
-          <div className="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#10b981] to-[#34d399] items-center justify-center font-black text-white text-xl shadow-lg mb-3">
-            DP
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="DokonPro"
+            className="w-16 h-16 rounded-2xl bg-white object-contain p-1 shadow-lg mx-auto mb-3"
+          />
           <h1 className="text-2xl font-black text-white tracking-wide">DOKONPRO</h1>
           <p className="text-xs text-emerald-400 font-medium tracking-wider uppercase mt-0.5">
             Savdo va Ombor Boshqaruvi

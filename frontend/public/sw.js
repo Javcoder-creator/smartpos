@@ -1,9 +1,9 @@
-const CACHE_NAME = 'dokonpro-shell-v1';
+const CACHE_NAME = 'dokonpro-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/favicon.svg',
+  '/favicon.png',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',

@@ -167,9 +167,11 @@ export const LandingPage: React.FC = () => {
       <header className="sticky top-0 z-40 bg-[#0d1b2a]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#059669] to-[#34d399] flex items-center justify-center font-black text-white text-base tracking-wider shadow-md">
-              DP
-            </div>
+            <img
+              src="/icon-192.png"
+              alt="DokonPro"
+              className="w-9 h-9 rounded-xl bg-white object-contain p-0.5 shadow-md"
+            />
             <div>
               <span className="font-black text-base tracking-wide text-white block leading-none">
                 DOKONPRO
@@ -491,9 +493,11 @@ export const LandingPage: React.FC = () => {
       <footer className="bg-[#0d1b2a] text-gray-400 py-8 border-t border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-[#059669] to-[#34d399] flex items-center justify-center font-black text-white text-xs">
-              DP
-            </div>
+            <img
+              src="/icon-192.png"
+              alt="DokonPro"
+              className="w-7 h-7 rounded-lg bg-white object-contain p-0.5"
+            />
             <span className="font-bold text-white">DokonPro</span>
             <span className="text-gray-500">• dokonpro.uz</span>
           </div>
