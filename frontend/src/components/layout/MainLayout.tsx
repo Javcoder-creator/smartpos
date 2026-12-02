@@ -9,16 +9,16 @@ export const MainLayout: React.FC = () => {
   const { isCollapsed } = useSidebarStore();
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-gray-50 flex overflow-x-hidden">
       <Sidebar />
       <div
         className={clsx(
-          'flex-1 flex flex-col transition-all duration-300',
-          isCollapsed ? 'ml-[72px]' : 'ml-64'
+          'flex-1 min-w-0 flex flex-col transition-all duration-300 ml-0',
+          isCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64'
         )}
       >
         <Header />
-        <main className="flex-1 p-6">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6">
           <Outlet />
         </main>
       </div>

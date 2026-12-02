@@ -67,6 +67,7 @@ export const POSPage: React.FC = () => {
   // Search & Scanner
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [mobilePosTab, setMobilePosTab] = useState<'catalog' | 'cart'>('catalog');
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   // Cart State
@@ -634,9 +635,9 @@ export const POSPage: React.FC = () => {
   const changeAmount = Math.max(0, cashAmountNum - grandTotal);
 
   return (
-    <div className="h-[calc(100vh-5rem)] flex flex-col gap-3 -m-4 sm:-m-6 p-3 sm:p-4 bg-gray-100 overflow-hidden select-none">
+    <div className="min-h-[calc(100vh-3.5rem)] lg:h-[calc(100vh-5rem)] flex flex-col gap-3 -m-3 sm:-m-5 lg:-m-6 p-2.5 sm:p-4 bg-gray-100 lg:overflow-hidden select-none">
       {/* Top Banner: Shift & Branch Info */}
-      <div className="bg-white px-4 py-2 rounded-xl shadow-xs border border-gray-200/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="bg-white px-3 sm:px-4 py-2 rounded-xl shadow-xs border border-gray-200/80 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -726,10 +727,45 @@ export const POSPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Mobile Tab Switcher: Catalog vs Cart */}
+      <div className="lg:hidden grid grid-cols-2 gap-1.5 bg-white p-1.5 rounded-xl border border-gray-200/80 shadow-xs shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobilePosTab('catalog')}
+          className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobilePosTab === 'catalog'
+              ? 'bg-[#1e3a5f] text-white shadow-xs'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Mahsulotlar</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePosTab('cart')}
+          className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobilePosTab === 'cart'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <ShoppingCart className="w-4 h-4" />
+          <span>
+            Savatcha ({cart.reduce((acc, it) => acc + it.quantity, 0)})
+            {grandTotal > 0 ? ` • ${grandTotal.toLocaleString()}` : ''}
+          </span>
+        </button>
+      </div>
+
       {/* Main Split Grid: Left Catalog (60%) | Right Cart & Checkout (40%) */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 overflow-hidden">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0 lg:overflow-hidden">
         {/* LEFT COLUMN: Product Catalog & Search (7 Cols) */}
-        <div className="lg:col-span-7 flex flex-col bg-white rounded-xl shadow-xs border border-gray-200/80 p-3 overflow-hidden">
+        <div
+          className={`lg:col-span-7 flex-col bg-white rounded-xl shadow-xs border border-gray-200/80 p-3 min-h-[60vh] lg:min-h-0 overflow-hidden ${
+            mobilePosTab === 'catalog' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           {/* Scanner / Search Input */}
           <form onSubmit={handleBarcodeSubmit} className="mb-3 shrink-0">
             <div className="relative">
@@ -834,7 +870,11 @@ export const POSPage: React.FC = () => {
         </div>
 
         {/* RIGHT COLUMN: Cart & Checkout (5 Cols) */}
-        <div className="lg:col-span-5 flex flex-col bg-white rounded-xl shadow-xs border border-gray-200/80 p-3 overflow-hidden">
+        <div
+          className={`lg:col-span-5 flex-col bg-white rounded-xl shadow-xs border border-gray-200/80 p-3 min-h-[60vh] lg:min-h-0 overflow-hidden ${
+            mobilePosTab === 'cart' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           {/* Cart Header & Customer Selector */}
           <div className="border-b border-gray-100 pb-2.5 mb-2 shrink-0">
             <div className="flex items-center justify-between mb-2">

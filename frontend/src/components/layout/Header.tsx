@@ -10,8 +10,10 @@ import {
   CheckCircle2,
   Info,
   CheckCheck,
+  Menu,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { useSidebarStore } from '@/store/sidebarStore';
 import { Button } from '@/components/ui/Button';
 import { useTranslation } from '@/i18n';
 import api from '@/lib/axios';
@@ -29,6 +31,7 @@ interface NotificationItem {
 
 export const Header: React.FC = () => {
   const { user } = useAuthStore();
+  const { openMobile } = useSidebarStore();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -112,21 +115,31 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="h-16 bg-white border-b border-gray-200/80 px-6 flex items-center justify-between sticky top-0 z-20">
-      {/* Store / Branch Info */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-700">
-          <Store className="w-4 h-4 text-[#10b981]" />
-          <span>{user?.businessName || 'SMARTPOS Do‘kon'}</span>
+    <header className="h-14 sm:h-16 bg-white border-b border-gray-200/80 px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+      {/* Left: Mobile Menu Button + Store Info */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={openMobile}
+          aria-label="Menyuni ochish"
+          className="lg:hidden p-2 -ml-1 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer shrink-0"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-700 min-w-0">
+          <Store className="w-4 h-4 text-[#10b981] shrink-0" />
+          <span className="truncate max-w-[120px] sm:max-w-[240px]">{user?.businessName || 'SMARTPOS Do‘kon'}</span>
         </div>
       </div>
 
       {/* Right controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {/* Quick POS button */}
         <Link to="/pos">
           <Button variant="accent" size="sm" leftIcon={<ShoppingCart className="w-4 h-4" />}>
-            {t('sidebar.pos')}
+            <span className="hidden sm:inline">{t('sidebar.pos')}</span>
+            <span className="sm:hidden">POS</span>
           </Button>
         </Link>
 
@@ -148,7 +161,7 @@ export const Header: React.FC = () => {
           </button>
 
           {isNotifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border border-gray-200/90 overflow-hidden z-50">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 w-auto sm:w-96 bg-white rounded-xl shadow-xl border border-gray-200/90 overflow-hidden z-50">
               <div className="px-4 py-3 bg-gray-50/80 border-b border-gray-200/80 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <h3 className="text-xs font-bold text-gray-800">Bildirishnomalar</h3>
