@@ -22,6 +22,7 @@ import { EmployeesPage } from '@/pages/employees/EmployeesPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { AdminPage } from '@/pages/admin/AdminPage';
 import { PublicReceiptPage } from '@/pages/public/PublicReceiptPage';
+import { LandingPage } from '@/pages/public/LandingPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { Card } from '@/components/ui/Card';
 
@@ -40,6 +41,9 @@ const ModulePlaceholder = ({ title, desc }: { title: string; desc: string }) => 
 );
 
 export const router = createBrowserRouter([
+  // Public Landing Page (redirects authenticated users straight to /dashboard)
+  { path: '/', element: <LandingPage /> },
+
   // Public auth routes
   {
     element: <AuthLayout />,
@@ -61,7 +65,6 @@ export const router = createBrowserRouter([
       {
         element: <MainLayout />,
         children: [
-          { path: '/', element: <Navigate to="/dashboard" replace /> },
           { path: '/dashboard', element: <DashboardPage /> },
           {
             path: '/pos',

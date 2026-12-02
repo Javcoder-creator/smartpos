@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   Layers,
   Camera,
+  Printer,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { BarcodeScannerModal } from '@/components/ui/BarcodeScannerModal';
+import { LabelPrintModal } from '@/components/ui/LabelPrintModal';
 import { Card } from '@/components/ui/Card';
 import { Skeleton, EmptyState } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
@@ -46,6 +48,7 @@ export const ProductsPage: React.FC = () => {
   const [showInlineCat, setShowInlineCat] = useState(false);
   const [showInlineBrand, setShowInlineBrand] = useState(false);
   const [scannerTarget, setScannerTarget] = useState<'search' | 'create' | null>(null);
+  const [labelProduct, setLabelProduct] = useState<any>(null);
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [adjustingProduct, setAdjustingProduct] = useState<any>(null);
   const [adjustQty, setAdjustQty] = useState('');
@@ -586,6 +589,13 @@ export const ProductsPage: React.FC = () => {
                       {!isCashier && (
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setLabelProduct(p)}
+                              title="Shtrix-kod / Narx yorlig‘ini chop etish"
+                              className="p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               onClick={() => setEditingProduct(p)}
                               title="Tahrirlash"
@@ -1234,6 +1244,13 @@ export const ProductsPage: React.FC = () => {
         }}
         title="Shtrix-kod skaneri"
         subtitle="Mahsulot shtrix-kodini kamera ramkasiga tuting"
+      />
+
+      {/* BARCODE & PRICE LABEL PRINT MODAL */}
+      <LabelPrintModal
+        product={labelProduct}
+        storeName={user?.businessName}
+        onClose={() => setLabelProduct(null)}
       />
     </div>
   );
