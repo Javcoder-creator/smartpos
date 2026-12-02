@@ -325,7 +325,7 @@ export const SalesPage: React.FC = () => {
             <div id="printable-receipt" className="space-y-4">
               <div className="text-center border-b border-gray-200 pb-2">
                 <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider">
-                  {selectedSaleForView.business?.name || user?.businessName || 'SMARTPOS'}
+                  {selectedSaleForView.business?.name || user?.businessName || 'DokonPro'}
                 </h3>
                 <p className="text-xs text-gray-500">
                   {selectedSaleForView.branch?.name || 'Asosiy filial'} • {selectedSaleForView.saleNumber}

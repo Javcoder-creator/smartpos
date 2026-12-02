@@ -1237,7 +1237,7 @@ export const POSPage: React.FC = () => {
             >
               <div className="text-center border-b border-gray-200 pb-2">
                 <h3 className="text-sm font-black text-gray-900 tracking-wider uppercase">
-                  {completedSale.business?.name || user?.businessName || 'SMARTPOS'}
+                  {completedSale.business?.name || user?.businessName || 'DokonPro'}
                 </h3>
                 <p className="text-[10px] text-gray-500 mt-0.5">{completedSale.branch?.name || 'Asosiy filial'}</p>
                 {(completedSale.branch?.phone || completedSale.business?.phone) && (
@@ -1332,7 +1332,7 @@ export const POSPage: React.FC = () => {
                   </>
                 )}
                 <p className="pt-0.5">Xaridingiz uchun rahmat!</p>
-                <p className="text-[8px] text-gray-400">SMARTPOS SaaS Platform</p>
+                <p className="text-[8px] text-gray-400">DokonPro • dokonpro.uz</p>
               </div>
             </div>
 

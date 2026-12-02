@@ -882,7 +882,7 @@ export class SaleService {
       changeAmount: Number(plain.changeAmount || 0),
       debtAmount: Number(plain.debtAmount || 0),
       business: {
-        name: plain.business?.name || 'SMARTPOS',
+        name: plain.business?.name || 'DokonPro',
         phone: plain.business?.phone || null,
         address: plain.business?.address || null,
       },

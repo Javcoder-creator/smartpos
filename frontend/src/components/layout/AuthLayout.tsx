@@ -28,11 +28,11 @@ export const AuthLayout: React.FC = () => {
         {/* Brand header */}
         <div className="text-center mb-8">
           <div className="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#10b981] to-[#34d399] items-center justify-center font-black text-white text-xl shadow-lg mb-3">
-            SP
+            DP
           </div>
-          <h1 className="text-2xl font-black text-white tracking-wide">SMARTPOS</h1>
+          <h1 className="text-2xl font-black text-white tracking-wide">DOKONPRO</h1>
           <p className="text-xs text-emerald-400 font-medium tracking-wider uppercase mt-0.5">
-            Professional SaaS POS Platform
+            Savdo va Ombor Boshqaruvi
           </p>
         </div>
 
@@ -43,7 +43,7 @@ export const AuthLayout: React.FC = () => {
 
         {/* Footer */}
         <div className="text-center mt-6 text-xs text-gray-400">
-          &copy; {new Date().getFullYear()} SMARTPOS Uzbekistan. Barcha huquqlar himoyalangan.
+          &copy; {new Date().getFullYear()} DokonPro Uzbekistan. Barcha huquqlar himoyalangan.
         </div>
       </div>
     </div>

@@ -205,7 +205,7 @@ export class ProductService {
       // 1. SKU generation
       let sku = data.sku ? data.sku.trim() : null;
       if (!sku) {
-        sku = `SP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 900 + 100)}`;
+        sku = `DP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 900 + 100)}`;
       }
 
       // Check unique SKU per business

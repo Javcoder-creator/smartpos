@@ -36,7 +36,7 @@ export const LoginPage: React.FC = () => {
           lastName: user.lastName,
           role: user.role,
           businessId: user.businessId,
-          businessName: business?.name || 'SMARTPOS',
+          businessName: business?.name || 'DokonPro',
         },
         tokens.accessToken
       );
@@ -70,7 +70,7 @@ export const LoginPage: React.FC = () => {
           label={t('auth.email')}
           type="email"
           required
-          placeholder="admin@smartpos.uz"
+          placeholder="admin@dokonpro.uz"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}

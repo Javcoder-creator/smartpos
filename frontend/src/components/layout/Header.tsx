@@ -129,7 +129,7 @@ export const Header: React.FC = () => {
 
         <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-700 min-w-0">
           <Store className="w-4 h-4 text-[#10b981] shrink-0" />
-          <span className="truncate max-w-[120px] sm:max-w-[240px]">{user?.businessName || 'SMARTPOS Do‘kon'}</span>
+          <span className="truncate max-w-[120px] sm:max-w-[240px]">{user?.businessName || 'DokonPro Do‘kon'}</span>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 export const uz = {
   common: {
-    appName: 'SMARTPOS',
+    appName: 'DokonPro',
     appTagline: 'Professional SaaS Savdo Tizimi',
     save: 'Saqlash',
     cancel: 'Bekor qilish',

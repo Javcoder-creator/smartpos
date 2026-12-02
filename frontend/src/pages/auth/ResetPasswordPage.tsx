@@ -77,7 +77,7 @@ export const ResetPasswordPage: React.FC = () => {
         <div>
           <h2 className="text-lg font-bold text-gray-900">Parol yangilandi!</h2>
           <p className="text-xs text-gray-600 mt-1">
-            Endi yangi parolingiz bilan SMARTPOS tizimiga kirishingiz mumkin.
+            Endi yangi parolingiz bilan DokonPro tizimiga kirishingiz mumkin.
           </p>
         </div>
         <Link to="/login">

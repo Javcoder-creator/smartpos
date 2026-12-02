@@ -372,7 +372,7 @@ export const EmployeesPage: React.FC = () => {
               <label className="text-xs font-semibold text-gray-700">Email (Login) *</label>
               <Input
                 type="email"
-                placeholder="xodim@smartpos.uz"
+                placeholder="xodim@dokonpro.uz"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 disabled={!!editingEmployee}

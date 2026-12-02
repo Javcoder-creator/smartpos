@@ -27,11 +27,11 @@ function parseFromHeader(fromValue: string): { name: string; email: string } {
   const match = trimmed.match(/^(.*)<([^>]+)>$/);
   if (match) {
     return {
-      name: match[1].trim().replace(/^"|"$/g, '') || 'SMARTPOS',
+      name: match[1].trim().replace(/^"|"$/g, '') || 'DokonPro',
       email: match[2].trim(),
     };
   }
-  return { name: 'SMARTPOS', email: trimmed };
+  return { name: 'DokonPro', email: trimmed };
 }
 
 export async function sendMail(options: SendMailOptions): Promise<SendMailResult> {
@@ -150,11 +150,11 @@ export async function sendPasswordResetEmail(params: {
   resetUrl: string;
 }): Promise<SendMailResult> {
   const safeName = params.firstName || 'Foydalanuvchi';
-  const subject = 'SMARTPOS — Parolni tiklash havolasi';
+  const subject = 'DokonPro — Parolni tiklash havolasi';
   const text = [
     `Salom, ${safeName}!`,
     '',
-    'SMARTPOS hisobingiz parolini tiklash bo‘yicha so‘rov qabul qilindi.',
+    'DokonPro hisobingiz parolini tiklash bo‘yicha so‘rov qabul qilindi.',
     `Yangi parol o‘rnatish uchun ushbu havolaga o‘ting (havola 1 soat amal qiladi):`,
     params.resetUrl,
     '',
@@ -164,12 +164,12 @@ export async function sendPasswordResetEmail(params: {
   const html = `
     <div style="font-family: 'Inter', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden;">
       <div style="background: #1e3a5f; padding: 20px 24px; color: #ffffff;">
-        <h2 style="margin: 0; font-size: 18px; letter-spacing: 0.5px;">SMARTPOS</h2>
-        <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Parolni tiklash xizmati</p>
+        <h2 style="margin: 0; font-size: 18px; letter-spacing: 0.5px;">DOKONPRO</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Parolni tiklash xizmati • dokonpro.uz</p>
       </div>
       <div style="padding: 24px; color: #1f2937; font-size: 14px; line-height: 1.6;">
         <p style="margin-top: 0;">Salom, <strong>${safeName}</strong>!</p>
-        <p>SMARTPOS hisobingiz parolini tiklash bo‘yicha so‘rov qabul qilindi. Yangi parol o‘rnatish uchun quyidagi tugmani bosing:</p>
+        <p>DokonPro hisobingiz parolini tiklash bo‘yicha so‘rov qabul qilindi. Yangi parol o‘rnatish uchun quyidagi tugmani bosing:</p>
         <div style="text-align: center; margin: 24px 0;">
           <a href="${params.resetUrl}" style="display: inline-block; background: #10b981; color: #ffffff; text-decoration: none; font-weight: 700; padding: 12px 28px; border-radius: 10px; font-size: 14px;">
             Yangi parol o‘rnatish
@@ -193,11 +193,11 @@ export async function sendTemporaryPasswordEmail(params: {
   temporaryPassword: string;
 }): Promise<SendMailResult> {
   const loginUrl = `${env.FRONTEND_URL}/login`;
-  const subject = 'SMARTPOS — Vaqtinchalik kirish paroli';
+  const subject = 'DokonPro — Vaqtinchalik kirish paroli';
   const text = [
     `Salom, ${params.firstName || 'Foydalanuvchi'}!`,
     '',
-    `SMARTPOS texnik yordam xizmati tomonidan "${params.businessName}" do‘koni uchun parolingiz tiklandi.`,
+    `DokonPro texnik yordam xizmati tomonidan "${params.businessName}" do‘koni uchun parolingiz tiklandi.`,
     `Sayt: ${loginUrl}`,
     `Login (Email): ${params.to}`,
     `Vaqtinchalik parol: ${params.temporaryPassword}`,
@@ -208,8 +208,8 @@ export async function sendTemporaryPasswordEmail(params: {
   const html = `
     <div style="font-family: 'Inter', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden;">
       <div style="background: #1e3a5f; padding: 20px 24px; color: #ffffff;">
-        <h2 style="margin: 0; font-size: 18px;">SMARTPOS</h2>
-        <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Kirish paroli tiklandi</p>
+        <h2 style="margin: 0; font-size: 18px;">DOKONPRO</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Kirish paroli tiklandi • dokonpro.uz</p>
       </div>
       <div style="padding: 24px; color: #1f2937; font-size: 14px; line-height: 1.6;">
         <p style="margin-top: 0;">Salom, <strong>${params.firstName || 'Foydalanuvchi'}</strong>!</p>

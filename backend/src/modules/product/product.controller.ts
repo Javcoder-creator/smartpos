@@ -91,7 +91,7 @@ export class ProductController {
       const businessId = req.businessId!;
       const buffer = await ProductService.exportToExcel(businessId);
 
-      const filename = `smartpos-products-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const filename = `dokonpro-products-${new Date().toISOString().slice(0, 10)}.xlsx`;
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       return res.send(buffer);

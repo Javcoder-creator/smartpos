@@ -26,7 +26,7 @@ export const SettingsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'billing' | 'store' | 'hardware'>('billing');
 
   // Store form state
-  const [storeName, setStoreName] = useState('SmartPOS Do‘koni');
+  const [storeName, setStoreName] = useState('DokonPro Do‘koni');
   const [storePhone, setStorePhone] = useState('+998 71 200 00 00');
   const [receiptFooter, setReceiptFooter] = useState('Xaridingiz uchun rahmat! Yana kutib qolamiz.');
   const [receiptWidth, setReceiptWidth] = useState<'58mm' | '80mm'>('80mm');

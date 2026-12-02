@@ -88,18 +88,18 @@ export const Sidebar: React.FC = () => {
         <div className="flex items-center justify-between h-16 px-4 border-b border-white/10 shrink-0">
           <div className={clsx('flex items-center gap-2.5 overflow-hidden', isCollapsed && 'lg:hidden')}>
             <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-[#10b981] to-[#34d399] flex items-center justify-center font-black text-white text-lg tracking-wider shadow-md shrink-0">
-              SP
+              DP
             </div>
             <div className="truncate">
-              <h1 className="font-bold text-base tracking-wide text-white">SMARTPOS</h1>
-              <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">SaaS Platform</p>
+              <h1 className="font-bold text-base tracking-wide text-white">DOKONPRO</h1>
+              <p className="text-[10px] text-emerald-400 font-medium tracking-wider uppercase">dokonpro.uz</p>
             </div>
           </div>
 
           {isCollapsed && (
             <div className="hidden lg:flex w-full justify-center">
               <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-[#10b981] to-[#34d399] flex items-center justify-center font-black text-white text-lg tracking-wider shadow-md">
-                SP
+                DP
               </div>
             </div>
           )}

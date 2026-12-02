@@ -42,7 +42,7 @@ async function start() {
   }
 
   server.listen(PORT, () => {
-    logger.info(`🚀 SMARTPOS API running on port ${PORT}`);
+    logger.info(`🚀 DokonPro API running on port ${PORT}`);
     logger.info(`📍 Environment: ${env.NODE_ENV}`);
   });
 }

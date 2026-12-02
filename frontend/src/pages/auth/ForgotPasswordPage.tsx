@@ -55,7 +55,7 @@ export const ForgotPasswordPage: React.FC = () => {
             label={t('auth.email')}
             type="email"
             required
-            placeholder="admin@smartpos.uz"
+            placeholder="admin@dokonpro.uz"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             leftIcon={<Mail className="w-4 h-4" />}

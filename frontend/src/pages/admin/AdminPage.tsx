@@ -220,7 +220,7 @@ export const AdminPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Super Admin Paneli</h1>
             <p className="text-sm text-gray-500 mt-0.5">
-              SMARTPOS SaaS platforma boshqaruvi, korxonalar va obuna tariflari
+              DokonPro SaaS platforma boshqaruvi, korxonalar va obuna tariflari
             </p>
           </div>
         </div>
@@ -749,7 +749,7 @@ export const AdminPage: React.FC = () => {
                   size="sm"
                   onClick={() =>
                     copyText(
-                      `SMARTPOS kirish ma’lumotlari (${resetResult.businessName}):\nSayt: ${resetResult.loginUrl}\nLogin: ${resetResult.email}\nVaqtinchalik parol: ${resetResult.temporaryPassword}\n(Kirgach Sozlamalar bo‘limidan parolni o‘zgartiring)`,
+                      `DokonPro kirish ma’lumotlari (${resetResult.businessName}):\nSayt: ${resetResult.loginUrl}\nLogin: ${resetResult.email}\nVaqtinchalik parol: ${resetResult.temporaryPassword}\n(Kirgach Sozlamalar bo‘limidan parolni o‘zgartiring)`,
                       'Tayyor xabar'
                     )
                   }
@@ -806,7 +806,7 @@ export const AdminPage: React.FC = () => {
               <Input
                 label="Yangi vaqtinchalik parol (bo‘sh qolsa avtomatik yaratiladi)"
                 type={showResetPassword ? 'text' : 'password'}
-                placeholder="Masalan: SP-7K9M4X2P (ixtiyoriy)"
+                placeholder="Masalan: DP-7K9M4X2P (ixtiyoriy)"
                 value={resetCustomPassword}
                 onChange={(e) => setResetCustomPassword(e.target.value)}
                 rightIcon={

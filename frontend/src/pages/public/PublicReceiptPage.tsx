@@ -131,7 +131,7 @@ export const PublicReceiptPage: React.FC = () => {
             to="/login"
             className="inline-block text-xs font-semibold text-emerald-600 hover:text-emerald-700"
           >
-            SMARTPOS tizimiga o‘tish →
+            DokonPro tizimiga o‘tish →
           </Link>
         </div>
       </div>
@@ -263,7 +263,7 @@ export const PublicReceiptPage: React.FC = () => {
               <QRCodeSVG value={currentUrl} size={120} level="M" />
             </div>
             <p className="text-[10px] text-gray-500">Xaridingiz uchun rahmat!</p>
-            <p className="text-[9px] text-gray-400">SMARTPOS Elektron chek tizimi</p>
+            <p className="text-[9px] text-gray-400">DokonPro Elektron chek tizimi • dokonpro.uz</p>
           </div>
         </div>
       </div>

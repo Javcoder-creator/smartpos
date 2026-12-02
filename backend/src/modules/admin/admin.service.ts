@@ -117,7 +117,7 @@ export class AdminService {
   }
 
   /**
-   * Generate a readable, cryptographically random temporary password (e.g. SP-7K9M4X2P)
+   * Generate a readable, cryptographically random temporary password (e.g. DP-7K9M4X2P)
    */
   private static generateTempPassword(): string {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -126,7 +126,7 @@ export class AdminService {
     for (let i = 0; i < 8; i++) {
       suffix += alphabet[bytes[i] % alphabet.length];
     }
-    return `SP-${suffix}`;
+    return `DP-${suffix}`;
   }
 
   /**

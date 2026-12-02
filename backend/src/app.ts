@@ -62,7 +62,7 @@ app.use('/api', apiRateLimiter);
 app.get('/api/health', (_req, res) => {
   res.json({
     success: true,
-    message: 'SMARTPOS API is running',
+    message: 'DokonPro API is running',
     timestamp: new Date(),
   });
 });

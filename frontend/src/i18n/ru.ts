@@ -1,6 +1,6 @@
 export const ru = {
   common: {
-    appName: 'SMARTPOS',
+    appName: 'DokonPro',
     appTagline: 'Профессиональная SaaS POS-платформа',
     save: 'Сохранить',
     cancel: 'Отмена',

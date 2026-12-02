@@ -73,7 +73,7 @@ export const DashboardPage: React.FC = () => {
             {t('dashboard.welcome')}, {user?.firstName}! 👋
           </h2>
           <p className="text-xs text-gray-500 mt-1">
-            {user?.businessName || 'SMARTPOS'} — {new Date().toLocaleDateString('uz-UZ', { dateStyle: 'full' })}
+            {user?.businessName || 'DokonPro'} — {new Date().toLocaleDateString('uz-UZ', { dateStyle: 'full' })}
           </p>
         </div>
 
