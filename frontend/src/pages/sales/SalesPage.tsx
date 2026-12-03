@@ -513,12 +513,13 @@ export const SalesPage: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">Qaytarish sababi</label>
+              <label className="text-xs font-semibold text-gray-700">
+                Qaytarish sababi <span className="font-normal text-gray-400">(ixtiyoriy)</span>
+              </label>
               <Input
                 placeholder="Masalan: Yaroqsiz tovar yoki mijoz rad etdi..."
                 value={returnReason}
                 onChange={(e) => setReturnReason(e.target.value)}
-                required
               />
             </div>
 
