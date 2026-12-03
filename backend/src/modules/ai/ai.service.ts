@@ -661,81 +661,98 @@ export class AiService {
       role === 'super_admin' ? this.buildPlatformSnapshot() : Promise.resolve(undefined),
     ]);
 
-    // If GEMINI_API_KEY is configured, call Google Gemini 2.5 Flash with real store context
-    if (env.GEMINI_API_KEY) {
-      try {
-        const promptLines = [
-          'Sen DokonPro (dokonpro.uz) savdo va ombor platformasining aqlli AI biznes yordamchisisan.',
-          'Foydalanuvchi qaysi tilda (o‘zbekcha yoki ruscha) yozsa, o‘sha tilda qisqa, aniq va foydali javob ber.',
-          'Faqat quyidagi REAL ma’lumotlarga tayanib raqam ayt — hech qachon yo‘q raqamlarni to‘qima.',
-          'Agar foydalanuvchi roli "cashier" bo‘lsa, xarid narxi (tannarx), xarajat va sof foyda haqida hech narsa aytma.',
-          'DokonPro funksiyalari: POS kassa (F2 to‘lov, F4 kechiktirish), telefon kamerasi skaneri (ketma-ket rejim), oflayn rejim (IndexedDB), 58/80mm QR elektron chek, etiketka chop etish (58x40, 40x30, A4), boshlang‘ich qoldiq, kirim, nasiya (qarz), vozvrat, 7 xil rol, Android/iPhone PWA ilova.',
-          '',
-          `FOYDALANUVCHI ROLI: ${role}`,
-        ];
+    // If GEMINI_API_KEY is configured, call Google Gemini with automatic model fallback
+    const apiKey = env.GEMINI_API_KEY?.trim();
+    if (apiKey) {
+      const promptLines = [
+        'Sen DokonPro (dokonpro.uz) savdo va ombor platformasining aqlli AI biznes yordamchisisan.',
+        'Foydalanuvchi qaysi tilda (o‘zbekcha yoki ruscha) yozsa, o‘sha tilda qisqa, aniq va foydali javob ber.',
+        'Faqat quyidagi REAL ma’lumotlarga tayanib raqam ayt — hech qachon yo‘q raqamlarni to‘qima.',
+        'Agar foydalanuvchi roli "cashier" bo‘lsa, xarid narxi (tannarx), xarajat va sof foyda haqida hech narsa aytma.',
+        'DokonPro funksiyalari: POS kassa (F2 to‘lov, F4 kechiktirish), telefon kamerasi skaneri (ketma-ket rejim), oflayn rejim (IndexedDB), 58/80mm QR elektron chek, etiketka chop etish (58x40, 40x30, A4), boshlang‘ich qoldiq, kirim, nasiya (qarz), vozvrat, 7 xil rol, Android/iPhone PWA ilova.',
+        '',
+        `FOYDALANUVCHI ROLI: ${role}`,
+      ];
 
-        if (snapshot) {
-          promptLines.push(`DO‘KONNING REAL MA’LUMOTLARI (JSON): ${JSON.stringify(snapshot)}`);
-        }
+      if (snapshot) {
+        promptLines.push(`DO‘KONNING REAL MA’LUMOTLARI (JSON): ${JSON.stringify(snapshot)}`);
+      }
 
-        if (role === 'super_admin' && platformSnapshot) {
-          promptLines.push(
-            `BUTUN DOKONPRO PLATFORMASINING REAL SAAS STATISTIKASI (FAQAT SUPER ADMIN UCHUN, JSON): ${JSON.stringify(platformSnapshot)}`
-          );
-          promptLines.push(
-            'Super Admin platformadagi barcha do‘konlar, obunasi tugayotgan/muddati o‘tgan do‘konlar, tariflar, yangi ro‘yxatdan o‘tganlar va umumiy platforma savdosi haqida so‘rasa, yuqoridagi PLATFORM STATISTIKASI asosida aniq javob ber.'
-          );
-        }
+      if (role === 'super_admin' && platformSnapshot) {
+        promptLines.push(
+          `BUTUN DOKONPRO PLATFORMASINING REAL SAAS STATISTIKASI (FAQAT SUPER ADMIN UCHUN, JSON): ${JSON.stringify(platformSnapshot)}`
+        );
+        promptLines.push(
+          'Super Admin platformadagi barcha do‘konlar, obunasi tugayotgan/muddati o‘tgan do‘konlar, tariflar, yangi ro‘yxatdan o‘tganlar va umumiy platforma savdosi haqida so‘rasa, yuqoridagi PLATFORM STATISTIKASI asosida aniq javob ber.'
+        );
+      }
 
-        const systemPrompt = promptLines.join('\n');
+      const systemPrompt = promptLines.join('\n');
 
-        const safeHistory = (Array.isArray(history) ? history : [])
-          .slice(-8)
-          .filter((m) => m && typeof m.content === 'string' && m.content.trim())
-          .map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: m.content.slice(0, 800) }],
-          }));
+      const safeHistory = (Array.isArray(history) ? history : [])
+        .slice(-8)
+        .filter((m) => m && typeof m.content === 'string' && m.content.trim())
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content.slice(0, 800) }],
+        }));
 
-        const contents = [...safeHistory, { role: 'user', parts: [{ text: cleanMsg }] }];
+      const contents = [...safeHistory, { role: 'user', parts: [{ text: cleanMsg }] }];
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          env.GEMINI_MODEL
-        )}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+      const candidateModels = Array.from(
+        new Set([
+          env.GEMINI_MODEL.trim(),
+          'gemini-3.5-flash-lite',
+          'gemini-2.5-flash-lite',
+          'gemini-flash-latest',
+        ].filter(Boolean))
+      );
 
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: {
-              temperature: 0.4,
-              maxOutputTokens: 700,
-            },
-          }),
-          signal: AbortSignal.timeout(15000),
-        });
+      for (const modelName of candidateModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName
+          )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-        if (response.ok) {
-          const data: any = await response.json();
-          const replyText = data?.candidates?.[0]?.content?.parts
-            ?.map((p: any) => p.text || '')
-            .join('')
-            .trim();
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                temperature: 0.4,
+                maxOutputTokens: 1200,
+              },
+            }),
+            signal: AbortSignal.timeout(15000),
+          });
 
-          if (replyText) {
-            return {
-              reply: replyText,
-              engine: 'gemini',
-            };
+          if (response.ok) {
+            const data: any = await response.json();
+            const replyText = data?.candidates?.[0]?.content?.parts
+              ?.map((p: any) => p.text || '')
+              .join('')
+              .trim();
+
+            if (replyText) {
+              return {
+                reply: replyText,
+                engine: 'gemini',
+                model: modelName,
+              };
+            }
+          } else {
+            const errBody = await response.text();
+            console.error(`[AI/Gemini] Model ${modelName} error ${response.status}:`, errBody.slice(0, 300));
+            // Only try next model on 404 (not found / deprecated) or 429 (quota)
+            if (response.status !== 404 && response.status !== 429) {
+              break;
+            }
           }
-        } else {
-          const errBody = await response.text();
-          console.error('[AI/Gemini] API error:', response.status, errBody.slice(0, 300));
+        } catch (err: any) {
+          console.error(`[AI/Gemini] Model ${modelName} request failed:`, err?.message || err);
         }
-      } catch (err: any) {
-        console.error('[AI/Gemini] Request failed, using built-in analytics fallback:', err?.message || err);
       }
     }
 

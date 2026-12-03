@@ -36,7 +36,7 @@ const envSchema = z.object({
   CLICK_SECRET_KEY: z.string().default('click_test_secret'),
   PAYME_KEY: z.string().default('payme_test_secret'),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
 });
 
 const parsed = envSchema.safeParse({

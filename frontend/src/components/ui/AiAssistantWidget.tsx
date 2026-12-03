@@ -8,7 +8,7 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  mode?: 'gemini' | 'smart_local';
+  engine?: string;
 }
 
 const SUPER_ADMIN_QUICK_QUESTIONS = [
@@ -125,7 +125,7 @@ export const AiAssistantWidget: React.FC = () => {
           id: `a-${Date.now()}`,
           role: 'assistant',
           content: replyText,
-          mode: data.mode,
+          engine: data.engine,
         },
       ]);
     } catch (err: any) {
@@ -274,6 +274,16 @@ export const AiAssistantWidget: React.FC = () => {
                     }`}
                   >
                     {renderFormattedText(msg.content)}
+                    {msg.role === 'assistant' && msg.engine && (
+                      <div className="mt-1.5 pt-1 border-t border-gray-100 flex items-center gap-1 text-[10px] text-gray-400">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            msg.engine === 'gemini' ? 'bg-emerald-500' : 'bg-amber-400'
+                          }`}
+                        />
+                        {msg.engine === 'gemini' ? 'Gemini AI' : 'Smart Tahlil'}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))
