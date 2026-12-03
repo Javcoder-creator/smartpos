@@ -754,6 +754,67 @@ export class SaleService {
   }
 
   /**
+   * Batch-attach returnedQuantity / remainingQuantity / returnState to sales & items
+   */
+  private static async attachReturnMetadata(sales: Sale[], businessId: string) {
+    const plainSales = sales.map((s) => s.toJSON() as any);
+    const allItemIds: string[] = [];
+    for (const s of plainSales) {
+      if (Array.isArray(s.items)) {
+        for (const it of s.items) {
+          if (it?.id) allItemIds.push(it.id);
+        }
+      }
+    }
+
+    const returnedMap = new Map<string, number>();
+    if (allItemIds.length > 0) {
+      const returnItems = await ReturnItem.findAll({
+        where: {
+          businessId,
+          saleItemId: { [Op.in]: allItemIds },
+        },
+        attributes: ['saleItemId', 'quantity'],
+        raw: true,
+      });
+
+      for (const ri of returnItems as any[]) {
+        if (!ri.saleItemId) continue;
+        returnedMap.set(
+          ri.saleItemId,
+          (returnedMap.get(ri.saleItemId) || 0) + (Number(ri.quantity) || 0)
+        );
+      }
+    }
+
+    for (const s of plainSales) {
+      let totalSold = 0;
+      let totalReturned = 0;
+      if (Array.isArray(s.items)) {
+        for (const it of s.items) {
+          const sold = Number(it.quantity) || 0;
+          const ret = returnedMap.get(it.id) || 0;
+          it.returnedQuantity = ret;
+          it.remainingQuantity = Math.max(0, Math.round((sold - ret) * 1000) / 1000);
+          totalSold += sold;
+          totalReturned += ret;
+        }
+      }
+
+      s.returnedQuantity = Math.round(totalReturned * 1000) / 1000;
+      if (s.status === 'returned' || (totalSold > 0 && totalReturned >= totalSold - 0.0001)) {
+        s.returnState = 'full';
+      } else if (totalReturned > 0.0001) {
+        s.returnState = 'partial';
+      } else {
+        s.returnState = 'none';
+      }
+    }
+
+    return plainSales;
+  }
+
+  /**
    * List sales history with filters
    */
   static async list(
@@ -808,8 +869,10 @@ export class SaleService {
       distinct: true,
     });
 
+    const enrichedSales = await this.attachReturnMetadata(sales, businessId);
+
     return {
-      sales,
+      sales: enrichedSales,
       meta: buildPaginationMeta(count, page, limit),
     };
   }
@@ -838,7 +901,8 @@ export class SaleService {
       throw new AppError('Sotuv hujjati topilmadi', 404);
     }
 
-    return sale;
+    const [enriched] = await this.attachReturnMetadata([sale], businessId);
+    return enriched;
   }
 
   /**

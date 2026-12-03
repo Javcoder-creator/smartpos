@@ -120,12 +120,20 @@ export const SalesPage: React.FC = () => {
     });
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (saleOrStatus: any) => {
+    const status = typeof saleOrStatus === 'string' ? saleOrStatus : saleOrStatus?.status;
+    const returnState = typeof saleOrStatus === 'object' ? saleOrStatus?.returnState : undefined;
+
+    if (returnState === 'full' || status === 'returned') {
+      return <Badge variant="danger">To‘liq qaytarilgan</Badge>;
+    }
+    if (returnState === 'partial') {
+      return <Badge variant="warning">Qisman qaytarilgan</Badge>;
+    }
+
     switch (status) {
       case 'completed':
         return <Badge variant="success">Bajarilgan</Badge>;
-      case 'returned':
-        return <Badge variant="warning">To‘liq qaytarilgan</Badge>;
       case 'cancelled':
         return <Badge variant="danger">Bekor qilingan</Badge>;
       case 'held':
@@ -274,7 +282,7 @@ export const SalesPage: React.FC = () => {
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-center">{getStatusBadge(sale.status)}</td>
+                    <td className="py-3.5 px-4 text-center">{getStatusBadge(sale)}</td>
                     <td className="py-3.5 px-4 text-xs text-gray-500 font-mono">
                       {new Date(sale.createdAt).toLocaleDateString('uz-UZ', {
                         day: '2-digit',
@@ -294,7 +302,7 @@ export const SalesPage: React.FC = () => {
                           <Eye className="w-4 h-4" />
                         </button>
 
-                        {sale.status === 'completed' && (
+                        {sale.status === 'completed' && sale.returnState !== 'full' && (
                           <button
                             onClick={() => openReturnModal(sale)}
                             className="p-1.5 text-gray-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition"
@@ -344,7 +352,7 @@ export const SalesPage: React.FC = () => {
                   <p className="font-bold text-gray-800">
                     {selectedSaleForView.customer?.firstName || 'Oddiy xaridor'}
                   </p>
-                  <div className="mt-2">{getStatusBadge(selectedSaleForView.status)}</div>
+                  <div className="mt-2">{getStatusBadge(selectedSaleForView)}</div>
                 </div>
               </div>
 
@@ -364,7 +372,14 @@ export const SalesPage: React.FC = () => {
                       <tr key={it.id}>
                         <td className="p-2.5 font-medium text-gray-900">{it.product?.name}</td>
                         <td className="p-2.5 text-right font-bold">
-                          {Number(it.quantity)} {it.product?.unit || it.unit || 'dona'}
+                          <div>
+                            {Number(it.quantity)} {it.product?.unit || it.unit || 'dona'}
+                          </div>
+                          {Number(it.returnedQuantity) > 0 && (
+                            <div className="text-[10px] font-medium text-amber-600">
+                              Qaytarilgan: {Number(it.returnedQuantity)} {it.product?.unit || it.unit || 'dona'}
+                            </div>
+                          )}
                         </td>
                         <td className="p-2.5 text-right">{Number(it.unitPrice).toLocaleString()} UZS</td>
                         <td className="p-2.5 text-right font-bold text-gray-900">
@@ -454,28 +469,45 @@ export const SalesPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {selectedSaleForReturn.items?.map((it: any) => (
-                    <tr key={it.id}>
-                      <td className="p-2.5 font-bold text-gray-900">{it.product?.name}</td>
-                      <td className="p-2.5 text-right">
-                        {Number(it.quantity)} {it.product?.unit || it.unit || 'dona'}
-                      </td>
-                      <td className="p-2.5 text-right">{Number(it.unitPrice).toLocaleString()} UZS</td>
-                      <td className="p-2.5 text-right">
-                        <Input
-                          type="number"
-                          min="0"
-                          max={Number(it.quantity)}
-                          step="any"
-                          value={returnItems[it.id] || 0}
-                          onChange={(e) =>
-                            setReturnItems({ ...returnItems, [it.id]: Number(e.target.value) })
-                          }
-                          className="h-8 text-xs text-right font-bold"
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                  {selectedSaleForReturn.items?.map((it: any) => {
+                    const soldQty = Number(it.quantity) || 0;
+                    const returnedQty = Number(it.returnedQuantity) || 0;
+                    const remainingQty =
+                      it.remainingQuantity !== undefined
+                        ? Number(it.remainingQuantity)
+                        : Math.max(0, soldQty - returnedQty);
+                    const unit = it.product?.unit || it.unit || 'dona';
+                    return (
+                      <tr key={it.id} className={remainingQty <= 0 ? 'opacity-60 bg-gray-50/70' : ''}>
+                        <td className="p-2.5 font-bold text-gray-900">{it.product?.name}</td>
+                        <td className="p-2.5 text-right">
+                          <div>
+                            {soldQty} {unit}
+                          </div>
+                          {returnedQty > 0 && (
+                            <div className="text-[10px] text-amber-600 font-medium">
+                              Qaytarilgan: {returnedQty} • Qolgan: {remainingQty}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2.5 text-right">{Number(it.unitPrice).toLocaleString()} UZS</td>
+                        <td className="p-2.5 text-right">
+                          <Input
+                            type="number"
+                            min="0"
+                            max={remainingQty}
+                            step="any"
+                            disabled={remainingQty <= 0}
+                            value={returnItems[it.id] || 0}
+                            onChange={(e) =>
+                              setReturnItems({ ...returnItems, [it.id]: Number(e.target.value) })
+                            }
+                            className="h-8 text-xs text-right font-bold"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
