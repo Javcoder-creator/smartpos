@@ -116,7 +116,11 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="h-14 sm:h-16 bg-white border-b border-gray-200/80 px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+    <header
+      className="bg-white border-b border-gray-200/80 px-3 sm:px-6 sticky top-0 z-20"
+      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+    >
+      <div className="h-14 sm:h-16 flex items-center justify-between gap-2">
       {/* Left: Mobile Menu Button + Store Info */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
@@ -258,6 +262,7 @@ export const Header: React.FC = () => {
             </p>
           </div>
         </div>
+      </div>
       </div>
     </header>
   );

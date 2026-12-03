@@ -168,9 +168,10 @@ export const AiAssistantWidget: React.FC = () => {
 
   return (
     <div className="print:hidden">
-      {/* Chat Drawer (anchored cleanly below the top header) */}
+      {/* Chat Drawer (anchored cleanly below the top header, iOS safe-area aware) */}
       <div
-        className="fixed top-16 sm:top-[70px] right-3 sm:right-5 z-40 w-[calc(100vw-24px)] sm:w-96 h-[540px] max-h-[calc(100vh-88px)] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
+        className="fixed right-3 sm:right-5 z-40 w-[calc(100vw-24px)] sm:w-96 h-[540px] max-h-[calc(100vh-110px)] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
+        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 68px)' }}
         role="dialog"
         aria-label="DokonPro AI Yordamchi"
       >
