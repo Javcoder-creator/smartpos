@@ -458,14 +458,14 @@ export const SalesPage: React.FC = () => {
                     <tr key={it.id}>
                       <td className="p-2.5 font-bold text-gray-900">{it.product?.name}</td>
                       <td className="p-2.5 text-right">
-                        {it.quantity} {it.unit}
+                        {Number(it.quantity)} {it.product?.unit || it.unit || 'dona'}
                       </td>
                       <td className="p-2.5 text-right">{Number(it.unitPrice).toLocaleString()} UZS</td>
                       <td className="p-2.5 text-right">
                         <Input
                           type="number"
                           min="0"
-                          max={it.quantity}
+                          max={Number(it.quantity)}
                           step="any"
                           value={returnItems[it.id] || 0}
                           onChange={(e) =>

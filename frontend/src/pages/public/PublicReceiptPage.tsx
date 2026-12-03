@@ -205,7 +205,7 @@ export const PublicReceiptPage: React.FC = () => {
                 <div className="min-w-0">
                   <p className="font-semibold text-gray-900 break-words">{item.name}</p>
                   <p className="text-[10px] text-gray-500">
-                    {item.quantity} {item.unit} × {item.unitPrice.toLocaleString('uz-UZ')} UZS
+                    {Number(item.quantity)} {item.unit} × {item.unitPrice.toLocaleString('uz-UZ')} UZS
                   </p>
                 </div>
                 <span className="font-bold text-gray-900 whitespace-nowrap">

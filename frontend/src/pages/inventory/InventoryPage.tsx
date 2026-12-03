@@ -446,6 +446,7 @@ export const InventoryPage: React.FC = () => {
                             {isPositive ? <ArrowDownRight className="w-3 h-3" /> : <ArrowUpRight className="w-3 h-3" />}
                             {m.type === 'purchase_in' && 'Xarid kirimi'}
                             {m.type === 'sale_out' && 'Sotuv chiqimi'}
+                            {m.type === 'return_in' && 'Qaytarish (vozvrat)'}
                             {m.type === 'transfer_in' && 'Ko‘chirish (kirim)'}
                             {m.type === 'transfer_out' && 'Ko‘chirish (chiqim)'}
                             {m.type === 'adjustment' && 'Tuzatish'}
@@ -454,11 +455,11 @@ export const InventoryPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 text-right font-bold">
                           <span className={isPositive ? 'text-emerald-600' : 'text-red-600'}>
-                            {isPositive ? `+${m.quantity}` : m.quantity} {m.product?.unit}
+                            {isPositive ? `+${Number(m.quantity)}` : Number(m.quantity)} {m.product?.unit}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-right text-gray-500 text-[11px]">
-                          {m.previousQty} ➡️ <strong>{m.currentQty}</strong>
+                          {Number(m.previousQty)} ➡️ <strong>{Number(m.currentQty)}</strong>
                         </td>
                         <td className="py-3.5 px-4 text-gray-500">
                           <p className="font-medium text-gray-700 text-xs">{m.user?.firstName || 'Tizim'}</p>
