@@ -125,7 +125,7 @@ export const SalesPage: React.FC = () => {
       case 'completed':
         return <Badge variant="success">Bajarilgan</Badge>;
       case 'returned':
-        return <Badge variant="warning">Qisman / Qaytarilgan</Badge>;
+        return <Badge variant="warning">To‘liq qaytarilgan</Badge>;
       case 'cancelled':
         return <Badge variant="danger">Bekor qilingan</Badge>;
       case 'held':
