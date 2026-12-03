@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import clsx from 'clsx';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { AiAssistantWidget } from '@/components/ui/AiAssistantWidget';
 import { useSidebarStore } from '@/store/sidebarStore';
 
 export const MainLayout: React.FC = () => {
@@ -22,6 +23,7 @@ export const MainLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+      <AiAssistantWidget />
     </div>
   );
 };
