@@ -11,6 +11,7 @@ import {
   Info,
   CheckCheck,
   Menu,
+  Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useSidebarStore } from '@/store/sidebarStore';
@@ -134,7 +135,19 @@ export const Header: React.FC = () => {
       </div>
 
       {/* Right controls */}
-      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* AI Assistant trigger (never overlaps POS or table buttons) */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('dokonpro:toggle-ai'))}
+          title="DokonPro AI Yordamchi"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#0F2442] to-emerald-600 text-white text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+          <span className="hidden md:inline">AI Yordamchi</span>
+          <span className="md:hidden">AI</span>
+        </button>
+
         {/* Quick POS button */}
         <Link to="/pos">
           <Button variant="accent" size="sm" leftIcon={<ShoppingCart className="w-4 h-4" />}>

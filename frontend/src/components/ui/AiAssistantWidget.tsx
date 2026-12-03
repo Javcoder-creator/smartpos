@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
 import { Sparkles, X, Send, Trash2, Bot, User as UserIcon } from 'lucide-react';
 import api from '@/lib/axios';
 import { useAuthStore } from '@/store/authStore';
@@ -62,7 +61,6 @@ function renderFormattedText(text: string): React.ReactNode {
 
 export const AiAssistantWidget: React.FC = () => {
   const { user } = useAuthStore();
-  const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -71,7 +69,19 @@ export const AiAssistantWidget: React.FC = () => {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const role = user?.role || 'cashier';
-  const isPosPage = location.pathname.startsWith('/pos');
+
+  useEffect(() => {
+    const onToggle = () => setIsOpen((v) => !v);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('dokonpro:toggle-ai', onToggle);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('dokonpro:toggle-ai', onToggle);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, []);
 
   const quickQuestions =
     role === 'super_admin'
@@ -154,15 +164,16 @@ export const AiAssistantWidget: React.FC = () => {
     setMessages([]);
   };
 
+  if (!isOpen) return null;
+
   return (
     <div className="print:hidden">
-      {/* Chat Drawer */}
-      {isOpen && (
-        <div
-          className="fixed bottom-20 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] sm:w-96 h-[520px] max-h-[78vh] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
-          role="dialog"
-          aria-label="DokonPro AI Yordamchi"
-        >
+      {/* Chat Drawer (anchored cleanly below the top header) */}
+      <div
+        className="fixed top-16 sm:top-[70px] right-3 sm:right-5 z-40 w-[calc(100vw-24px)] sm:w-96 h-[540px] max-h-[calc(100vh-88px)] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
+        role="dialog"
+        aria-label="DokonPro AI Yordamchi"
+      >
           {/* Header */}
           <div className="bg-gradient-to-r from-[#0F2442] via-[#153560] to-emerald-600 text-white px-4 py-3 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -331,29 +342,7 @@ export const AiAssistantWidget: React.FC = () => {
               <Send className="w-4 h-4" />
             </button>
           </form>
-        </div>
-      )}
-
-      {/* Floating Toggle Button */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((v) => !v)}
-        aria-label="DokonPro AI Yordamchini ochish"
-        className={`fixed z-30 flex items-center gap-2 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 bg-gradient-to-r from-[#0F2442] to-emerald-600 text-white font-semibold cursor-pointer ${
-          isPosPage
-            ? 'bottom-20 right-3 sm:bottom-5 sm:right-5 px-3 py-3 sm:px-4 sm:py-3'
-            : 'bottom-4 right-4 sm:bottom-5 sm:right-5 px-3.5 py-3 sm:px-4 sm:py-3'
-        }`}
-      >
-        {isOpen ? (
-          <X className="w-5 h-5" />
-        ) : (
-          <Sparkles className="w-5 h-5 text-emerald-300" />
-        )}
-        <span className="hidden sm:inline text-sm">
-          {isOpen ? 'Yopish' : 'AI Yordamchi'}
-        </span>
-      </button>
+      </div>
     </div>
   );
 };
