@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -26,6 +26,197 @@ import { Card } from '@/components/ui/Card';
 import { Skeleton, EmptyState } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
 import { useAuthStore } from '@/store/authStore';
+
+const QUICK_MARKUPS = [20, 30, 50, 100];
+
+const calcMarkupString = (purchaseStr: string, sellingStr: string): string => {
+  const p = parseFloat(purchaseStr);
+  const s = parseFloat(sellingStr);
+  if (!Number.isFinite(p) || p <= 0 || !Number.isFinite(s) || sellingStr === '') return '';
+  const pct = Math.round(((s - p) / p) * 1000) / 10;
+  return String(pct);
+};
+
+interface ProductPricingSectionProps {
+  purchasePrice: string;
+  sellingPrice: string;
+  wholesalePrice: string;
+  onChange: (updates: {
+    purchasePrice?: string;
+    sellingPrice?: string;
+    wholesalePrice?: string;
+  }) => void;
+}
+
+const ProductPricingSection: React.FC<ProductPricingSectionProps> = ({
+  purchasePrice,
+  sellingPrice,
+  wholesalePrice,
+  onChange,
+}) => {
+  const [markup, setMarkup] = useState<string>(() =>
+    calcMarkupString(purchasePrice, sellingPrice)
+  );
+
+  // Sync markup when modal resets to empty (e.g. after creating a product)
+  useEffect(() => {
+    if (purchasePrice === '' && sellingPrice === '') {
+      setMarkup('');
+    }
+  }, [purchasePrice, sellingPrice]);
+
+  const handlePurchaseChange = (val: string) => {
+    const p = parseFloat(val);
+    const m = parseFloat(markup);
+    if (Number.isFinite(p) && p > 0 && markup !== '' && Number.isFinite(m)) {
+      const nextSell = Math.max(0, Math.round(p * (1 + m / 100)));
+      onChange({ purchasePrice: val, sellingPrice: String(nextSell) });
+    } else {
+      onChange({ purchasePrice: val });
+      setMarkup(calcMarkupString(val, sellingPrice));
+    }
+  };
+
+  const handleMarkupChange = (val: string) => {
+    setMarkup(val);
+    const p = parseFloat(purchasePrice);
+    const m = parseFloat(val);
+    if (Number.isFinite(p) && p > 0 && val !== '' && Number.isFinite(m)) {
+      const nextSell = Math.max(0, Math.round(p * (1 + m / 100)));
+      onChange({ sellingPrice: String(nextSell) });
+    }
+  };
+
+  const handleSellingChange = (val: string) => {
+    onChange({ sellingPrice: val });
+    setMarkup(calcMarkupString(purchasePrice, val));
+  };
+
+  const applyQuickMarkup = (pct: number) => {
+    const pctStr = String(pct);
+    setMarkup(pctStr);
+    const p = parseFloat(purchasePrice);
+    if (Number.isFinite(p) && p > 0) {
+      const nextSell = Math.round(p * (1 + pct / 100));
+      onChange({ sellingPrice: String(nextSell) });
+    }
+  };
+
+  const pNum = parseFloat(purchasePrice);
+  const sNum = parseFloat(sellingPrice);
+  const wNum = parseFloat(wholesalePrice);
+  const hasProfitCalc =
+    Number.isFinite(pNum) && pNum > 0 && Number.isFinite(sNum) && sellingPrice !== '';
+  const profitPerUnit = hasProfitCalc ? sNum - pNum : 0;
+  const profitPct = hasProfitCalc ? Math.round(((sNum - pNum) / pNum) * 1000) / 10 : 0;
+  const wholesalePct =
+    Number.isFinite(pNum) && pNum > 0 && Number.isFinite(wNum) && wNum > 0
+      ? Math.round(((wNum - pNum) / pNum) * 1000) / 10
+      : null;
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-3">
+      {/* Row 1: BILLZ-style 3 linked fields */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Input
+          label="Xarid narxi (UZS) *"
+          type="number"
+          min="0"
+          step="any"
+          required
+          placeholder="20000"
+          value={purchasePrice}
+          onChange={(e) => handlePurchaseChange(e.target.value)}
+        />
+        <div>
+          <Input
+            label="Ustama (%)"
+            type="number"
+            step="any"
+            placeholder="Masalan: 50"
+            value={markup}
+            onChange={(e) => handleMarkupChange(e.target.value)}
+            rightIcon={<span className="text-xs font-bold text-emerald-600">%</span>}
+          />
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {QUICK_MARKUPS.map((pct) => {
+              const active = markup === String(pct);
+              return (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => applyQuickMarkup(pct)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-white border border-gray-200 text-gray-600 hover:border-emerald-400 hover:text-emerald-700'
+                  }`}
+                >
+                  +{pct}%
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <Input
+          label="Sotish narxi (UZS) *"
+          type="number"
+          min="0"
+          step="any"
+          required
+          placeholder="30000"
+          value={sellingPrice}
+          onChange={(e) => handleSellingChange(e.target.value)}
+        />
+      </div>
+
+      {/* Live profit / loss badge + Wholesale price */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+        <div>
+          <Input
+            label={
+              wholesalePct !== null
+                ? `Ulgurji narxi (UZS) (${wholesalePct >= 0 ? '+' : ''}${wholesalePct}%)`
+                : 'Ulgurji narxi (UZS)'
+            }
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Ixtiyoriy"
+            value={wholesalePrice}
+            onChange={(e) => onChange({ wholesalePrice: e.target.value })}
+          />
+        </div>
+        <div className="flex items-center h-[38px]">
+          {hasProfitCalc ? (
+            <div
+              className={`w-full rounded-lg px-3 py-2 text-xs font-semibold flex items-center justify-between border ${
+                profitPerUnit > 0
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : profitPerUnit === 0
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              <span>
+                {profitPerUnit < 0 ? '⚠️ Zararga sotilyapti:' : '1 donadan foyda:'}
+              </span>
+              <span>
+                {profitPerUnit >= 0 ? '+' : ''}
+                {Math.round(profitPerUnit).toLocaleString('uz-UZ')} UZS ({profitPct >= 0 ? '+' : ''}
+                {profitPct}%)
+              </span>
+            </div>
+          ) : (
+            <p className="text-[11px] text-gray-500 leading-snug">
+              Xarid narxi va <strong>Ustama (%)</strong> kiritsangiz, sotish narxi avtomatik hisoblanadi.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const ProductsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -810,31 +1001,12 @@ export const ProductsPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Input
-              label="Xarid narxi (UZS) *"
-              type="number"
-              required
-              placeholder="9500"
-              value={formData.purchasePrice}
-              onChange={(e) => setFormData({ ...formData, purchasePrice: e.target.value })}
-            />
-            <Input
-              label="Sotish narxi (UZS) *"
-              type="number"
-              required
-              placeholder="14000"
-              value={formData.sellingPrice}
-              onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
-            />
-            <Input
-              label="Ulgurji narxi (UZS)"
-              type="number"
-              placeholder="12500"
-              value={formData.wholesalePrice}
-              onChange={(e) => setFormData({ ...formData, wholesalePrice: e.target.value })}
-            />
-          </div>
+          <ProductPricingSection
+            purchasePrice={formData.purchasePrice}
+            sellingPrice={formData.sellingPrice}
+            wholesalePrice={formData.wholesalePrice}
+            onChange={(updates) => setFormData((prev) => ({ ...prev, ...updates }))}
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
@@ -951,28 +1123,15 @@ export const ProductsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <Input
-                label="Xarid narxi (UZS) *"
-                type="number"
-                required
-                value={editingProduct.purchasePrice}
-                onChange={(e) => setEditingProduct({ ...editingProduct, purchasePrice: e.target.value })}
-              />
-              <Input
-                label="Sotish narxi (UZS) *"
-                type="number"
-                required
-                value={editingProduct.sellingPrice}
-                onChange={(e) => setEditingProduct({ ...editingProduct, sellingPrice: e.target.value })}
-              />
-              <Input
-                label="Ulgurji narxi (UZS)"
-                type="number"
-                value={editingProduct.wholesalePrice || ''}
-                onChange={(e) => setEditingProduct({ ...editingProduct, wholesalePrice: e.target.value })}
-              />
-            </div>
+            <ProductPricingSection
+              key={editingProduct.id}
+              purchasePrice={String(editingProduct.purchasePrice ?? '')}
+              sellingPrice={String(editingProduct.sellingPrice ?? '')}
+              wholesalePrice={String(editingProduct.wholesalePrice ?? '')}
+              onChange={(updates) =>
+                setEditingProduct((prev: any) => (prev ? { ...prev, ...updates } : prev))
+              }
+            />
 
             <div className="grid grid-cols-2 gap-3">
               <div>
