@@ -448,7 +448,7 @@ export class AiService {
    */
   private static buildLocalSmartReply(
     message: string,
-    snap: StoreSnapshot,
+    snap: StoreSnapshot | undefined,
     role: string,
     platform?: PlatformSnapshot
   ): string {
@@ -540,6 +540,7 @@ export class AiService {
       }
 
       if (
+        !snap ||
         q.includes('platforma') ||
         q.includes('nechta do') ||
         q.includes('jami do') ||
@@ -561,6 +562,10 @@ export class AiService {
           ...recentLines,
         ].join('\n');
       }
+    }
+
+    if (!snap) {
+      return 'Do‘kon ma’lumotlari topilmadi.';
     }
 
     // 2. Low stock / Zakup
@@ -635,7 +640,7 @@ export class AiService {
    * Main AI Assistant chat method
    */
   static async chat(
-    businessId: string,
+    businessId: string | null,
     userId: string,
     role: string,
     message: string,
@@ -652,7 +657,7 @@ export class AiService {
     assertAiRateLimit(userId);
 
     const [snapshot, platformSnapshot] = await Promise.all([
-      this.buildStoreSnapshot(businessId, role),
+      businessId ? this.buildStoreSnapshot(businessId, role) : Promise.resolve(undefined),
       role === 'super_admin' ? this.buildPlatformSnapshot() : Promise.resolve(undefined),
     ]);
 
@@ -667,8 +672,11 @@ export class AiService {
           'DokonPro funksiyalari: POS kassa (F2 to‘lov, F4 kechiktirish), telefon kamerasi skaneri (ketma-ket rejim), oflayn rejim (IndexedDB), 58/80mm QR elektron chek, etiketka chop etish (58x40, 40x30, A4), boshlang‘ich qoldiq, kirim, nasiya (qarz), vozvrat, 7 xil rol, Android/iPhone PWA ilova.',
           '',
           `FOYDALANUVCHI ROLI: ${role}`,
-          `DO‘KONNING REAL MA’LUMOTLARI (JSON): ${JSON.stringify(snapshot)}`,
         ];
+
+        if (snapshot) {
+          promptLines.push(`DO‘KONNING REAL MA’LUMOTLARI (JSON): ${JSON.stringify(snapshot)}`);
+        }
 
         if (role === 'super_admin' && platformSnapshot) {
           promptLines.push(
