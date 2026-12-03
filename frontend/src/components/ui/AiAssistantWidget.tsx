@@ -11,6 +11,13 @@ interface ChatMessage {
   mode?: 'gemini' | 'smart_local';
 }
 
+const SUPER_ADMIN_QUICK_QUESTIONS = [
+  "Platformada jami nechta do'kon bor?",
+  "Qaysi do'konlarning obunasi tugayapti?",
+  "Tariflar bo'yicha statistika",
+  'Obunani uzaytirish uchun Telegram xabar yozib ber',
+];
+
 const OWNER_QUICK_QUESTIONS = [
   'Bugungi savdo va sof foydam',
   'Qaysi tovarlardan zakup qilish kerak?',
@@ -67,7 +74,9 @@ export const AiAssistantWidget: React.FC = () => {
   const isPosPage = location.pathname.startsWith('/pos');
 
   const quickQuestions =
-    role === 'cashier'
+    role === 'super_admin'
+      ? SUPER_ADMIN_QUICK_QUESTIONS
+      : role === 'cashier'
       ? CASHIER_QUICK_QUESTIONS
       : role === 'manager'
       ? MANAGER_QUICK_QUESTIONS
@@ -165,7 +174,11 @@ export const AiAssistantWidget: React.FC = () => {
                   DokonPro AI Yordamchi
                 </h3>
                 <p className="text-[11px] text-emerald-100/90 truncate">
-                  {role === 'cashier' ? 'Kassa bo‘yicha yordamchi' : 'Jonli do‘kon tahlilchisi'}
+                  {role === 'super_admin'
+                    ? 'Platforma va do‘kon AI tahlilchisi'
+                    : role === 'cashier'
+                    ? 'Kassa bo‘yicha yordamchi'
+                    : 'Jonli do‘kon tahlilchisi'}
                 </p>
               </div>
             </div>
@@ -204,7 +217,9 @@ export const AiAssistantWidget: React.FC = () => {
                       Assalomu alaykum{user?.firstName ? `, ${user.firstName}` : ''}!
                     </p>
                     <p className="text-xs leading-relaxed text-gray-600">
-                      {role === 'cashier'
+                      {role === 'super_admin'
+                        ? 'Men butun DokonPro platformasi (jami do‘konlar, obunasi tugayotganlar, tariflar, yangi mijozlar) hamda o‘z do‘koningiz bo‘yicha jonli tahlil beraman.'
+                        : role === 'cashier'
                         ? 'Men DokonPro kassa yordamchisiman. Kamera skaner, chek chiqarish, oflayn savdo yoki qaytarish bo‘yicha savol bering.'
                         : 'Men do‘koningizning jonli ma’lumotlari asosida savdo, foyda, kam qolgan tovarlar va qarzdorlar bo‘yicha tezkor javob beraman.'}
                     </p>

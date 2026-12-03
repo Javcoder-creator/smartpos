@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import {
   sequelize,
   Business,
+  User,
   Product,
   Sale,
   SaleItem,
@@ -41,6 +42,39 @@ interface StoreSnapshot {
   totalProducts: number;
   topDebtors: Array<{ name: string; phone?: string; balance: number }>;
   totalCustomerDebt: number;
+}
+
+interface PlatformSnapshot {
+  totalBusinesses: number;
+  activeBusinesses: number;
+  inactiveBusinesses: number;
+  newBusinessesLast30Days: number;
+  totalUsers: number;
+  byPlan: Array<{ planName: string; count: number }>;
+  byStatus: Record<string, number>;
+  expiringSoon: Array<{
+    businessName: string;
+    phone?: string;
+    planName: string;
+    endDate: string;
+    daysLeft: number;
+  }>;
+  expiredList: Array<{
+    businessName: string;
+    phone?: string;
+    planName: string;
+    status: string;
+    endDate: string;
+  }>;
+  recentBusinesses: Array<{
+    name: string;
+    phone?: string;
+    planName: string;
+    status: string;
+    createdAt: string;
+  }>;
+  platformSalesToday: { salesCount: number; revenue: number };
+  platformSales30Days: { salesCount: number; revenue: number };
 }
 
 // Simple in-memory per-user rate limiter (max 30 AI messages per hour)
@@ -273,9 +307,151 @@ export class AiService {
   }
 
   /**
+   * Platform-wide SaaS snapshot — strictly ONLY for super_admin
+   */
+  private static async buildPlatformSnapshot(): Promise<PlatformSnapshot> {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOf30Days = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const next7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    const [businesses, totalUsers, salesTodayAgg, sales30Agg] = await Promise.all([
+      Business.findAll({
+        attributes: ['id', 'name', 'phone', 'isActive', 'createdAt'],
+        include: [
+          {
+            model: Subscription,
+            as: 'subscription',
+            attributes: ['status', 'endDate', 'amount', 'billingCycle'],
+            include: [{ model: SubscriptionPlan, as: 'plan', attributes: ['name'] }],
+          },
+        ],
+        order: [['createdAt', 'DESC']],
+      }),
+      User.count(),
+      Sale.findOne({
+        where: { status: 'completed', createdAt: { [Op.gte]: startOfToday } },
+        attributes: [
+          [sequelize.fn('COUNT', sequelize.col('id')), 'cnt'],
+          [sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('total_amount')), 0), 'rev'],
+        ],
+        raw: true,
+      }) as Promise<any>,
+      Sale.findOne({
+        where: { status: 'completed', createdAt: { [Op.gte]: startOf30Days } },
+        attributes: [
+          [sequelize.fn('COUNT', sequelize.col('id')), 'cnt'],
+          [sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('total_amount')), 0), 'rev'],
+        ],
+        raw: true,
+      }) as Promise<any>,
+    ]);
+
+    let activeBusinesses = 0;
+    let inactiveBusinesses = 0;
+    let newBusinessesLast30Days = 0;
+    const planCountMap = new Map<string, number>();
+    const byStatus: Record<string, number> = {
+      trial: 0,
+      active: 0,
+      expired: 0,
+      suspended: 0,
+      cancelled: 0,
+      none: 0,
+    };
+    const expiringSoon: PlatformSnapshot['expiringSoon'] = [];
+    const expiredList: PlatformSnapshot['expiredList'] = [];
+
+    for (const b of businesses as any[]) {
+      if (b.isActive) activeBusinesses++;
+      else inactiveBusinesses++;
+
+      if (b.createdAt && new Date(b.createdAt) >= startOf30Days) {
+        newBusinessesLast30Days++;
+      }
+
+      const sub = b.subscription;
+      const planName = sub?.plan?.name || 'Tarifsiz';
+      const status = sub?.status || 'none';
+      planCountMap.set(planName, (planCountMap.get(planName) || 0) + 1);
+      byStatus[status] = (byStatus[status] || 0) + 1;
+
+      if (sub?.endDate) {
+        const endDate = new Date(sub.endDate);
+        const endIso = endDate.toISOString().slice(0, 10);
+        if (
+          status === 'expired' ||
+          status === 'suspended' ||
+          status === 'cancelled' ||
+          endDate < now
+        ) {
+          if (expiredList.length < 10) {
+            expiredList.push({
+              businessName: b.name,
+              phone: b.phone || undefined,
+              planName,
+              status,
+              endDate: endIso,
+            });
+          }
+        } else if (endDate <= next7Days) {
+          const daysLeft = Math.max(0, Math.ceil((endDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)));
+          if (expiringSoon.length < 10) {
+            expiringSoon.push({
+              businessName: b.name,
+              phone: b.phone || undefined,
+              planName,
+              endDate: endIso,
+              daysLeft,
+            });
+          }
+        }
+      }
+    }
+
+    const byPlan = Array.from(planCountMap.entries())
+      .map(([planName, count]) => ({ planName, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const recentBusinesses = (businesses as any[]).slice(0, 8).map((b) => ({
+      name: b.name,
+      phone: b.phone || undefined,
+      planName: b.subscription?.plan?.name || 'Tarifsiz',
+      status: b.subscription?.status || 'none',
+      createdAt: b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : '',
+    }));
+
+    return {
+      totalBusinesses: businesses.length,
+      activeBusinesses,
+      inactiveBusinesses,
+      newBusinessesLast30Days,
+      totalUsers,
+      byPlan,
+      byStatus,
+      expiringSoon: expiringSoon.sort((a, b) => a.daysLeft - b.daysLeft),
+      expiredList,
+      recentBusinesses,
+      platformSalesToday: {
+        salesCount: Number(salesTodayAgg?.cnt || 0),
+        revenue: Number(salesTodayAgg?.rev || 0),
+      },
+      platformSales30Days: {
+        salesCount: Number(sales30Agg?.cnt || 0),
+        revenue: Number(sales30Agg?.rev || 0),
+      },
+    };
+  }
+
+  /**
    * Smart built-in data responder used as fallback when GEMINI_API_KEY is not configured or rate-limited
    */
-  private static buildLocalSmartReply(message: string, snap: StoreSnapshot, role: string): string {
+  private static buildLocalSmartReply(
+    message: string,
+    snap: StoreSnapshot,
+    role: string,
+    platform?: PlatformSnapshot
+  ): string {
     const q = message.toLowerCase();
 
     // 1. How-to / Support questions (works for every role including cashier)
@@ -324,6 +500,67 @@ export class AiService {
         `Siz **Kassir** rolida kirgansiz, shuning uchun moliya va foyda ma’lumotlari yopiq.`,
         `Men sizga **POS kassa**, **kamera skaner**, **oflayn rejim**, **chekni kechiktirish (F4)** va **tovarni qaytarish** bo‘yicha yordam bera olaman. Savolingizni yozing!`,
       ].join('\n');
+    }
+
+    // Super Admin platform-wide queries
+    if (role === 'super_admin' && platform) {
+      if (q.includes('obuna') || q.includes('tugay') || q.includes('muddat') || q.includes('blok')) {
+        const lines: string[] = [];
+        if (platform.expiringSoon.length > 0) {
+          lines.push(`⏳ **7 kun ichida obunasi tugaydigan do‘konlar (${platform.expiringSoon.length} ta):**`);
+          platform.expiringSoon.forEach((b, i) => {
+            lines.push(
+              `${i + 1}. **${b.businessName}** (${b.planName}) — ${b.endDate} (${b.daysLeft} kun qoldi)${b.phone ? ` | ${b.phone}` : ''}`
+            );
+          });
+        } else {
+          lines.push(`✅ Yaqin 7 kun ichida obunasi tugaydigan do‘konlar yo‘q.`);
+        }
+
+        if (platform.expiredList.length > 0) {
+          lines.push('');
+          lines.push(`🔴 **Muddati o‘tgan / to‘xtatilgan obunalar (${platform.expiredList.length} ta):**`);
+          platform.expiredList.forEach((b, i) => {
+            lines.push(
+              `${i + 1}. **${b.businessName}** (${b.planName}, ${b.status}) — ${b.endDate}${b.phone ? ` | ${b.phone}` : ''}`
+            );
+          });
+        }
+        return lines.join('\n');
+      }
+
+      if (q.includes('tarif') || q.includes('plan')) {
+        const planLines = platform.byPlan.map((p) => `• **${p.planName}:** ${p.count} ta do‘kon`);
+        return [
+          `📋 **Tariflar bo‘yicha taqsimot (Jami ${platform.totalBusinesses} ta do‘kon):**`,
+          ...planLines,
+          '',
+          `• Faol obunalar: **${platform.byStatus.active || 0}** | Sinov (trial): **${platform.byStatus.trial || 0}** | Muddati o‘tgan: **${platform.byStatus.expired || 0}**`,
+        ].join('\n');
+      }
+
+      if (
+        q.includes('platforma') ||
+        q.includes('nechta do') ||
+        q.includes('jami do') ||
+        q.includes('yangi do') ||
+        q.includes('saas')
+      ) {
+        const recentLines = platform.recentBusinesses
+          .slice(0, 5)
+          .map((b, i) => `${i + 1}. **${b.name}** (${b.planName}, ${b.status}) — ${b.createdAt}`);
+        return [
+          `🏢 **DokonPro Platformasi — Jonli SaaS ko‘rsatkichlar:**`,
+          `• **Jami do‘konlar:** ${platform.totalBusinesses} ta (Faol: ${platform.activeBusinesses}, Nofaol: ${platform.inactiveBusinesses})`,
+          `• **Oxirgi 30 kunda yangi do‘konlar:** +${platform.newBusinessesLast30Days} ta`,
+          `• **Jami foydalanuvchilar:** ${platform.totalUsers} nafar`,
+          `• **Bugungi umumiy platforma savdosi:** ${platform.platformSalesToday.salesCount} ta chek — **${fmt(platform.platformSalesToday.revenue)}**`,
+          `• **30 kunlik umumiy savdo:** ${platform.platformSales30Days.salesCount} ta chek — **${fmt(platform.platformSales30Days.revenue)}**`,
+          '',
+          `🆕 **Oxirgi qo‘shilgan do‘konlar:**`,
+          ...recentLines,
+        ].join('\n');
+      }
     }
 
     // 2. Low stock / Zakup
@@ -414,21 +651,35 @@ export class AiService {
 
     assertAiRateLimit(userId);
 
-    const snapshot = await this.buildStoreSnapshot(businessId, role);
+    const [snapshot, platformSnapshot] = await Promise.all([
+      this.buildStoreSnapshot(businessId, role),
+      role === 'super_admin' ? this.buildPlatformSnapshot() : Promise.resolve(undefined),
+    ]);
 
     // If GEMINI_API_KEY is configured, call Google Gemini 2.5 Flash with real store context
     if (env.GEMINI_API_KEY) {
       try {
-        const systemPrompt = [
+        const promptLines = [
           'Sen DokonPro (dokonpro.uz) savdo va ombor platformasining aqlli AI biznes yordamchisisan.',
           'Foydalanuvchi qaysi tilda (o‘zbekcha yoki ruscha) yozsa, o‘sha tilda qisqa, aniq va foydali javob ber.',
-          'Faqat quyidagi REAL do‘kon ma’lumotlariga tayanib raqam ayt — hech qachon yo‘q raqamlarni to‘qima.',
+          'Faqat quyidagi REAL ma’lumotlarga tayanib raqam ayt — hech qachon yo‘q raqamlarni to‘qima.',
           'Agar foydalanuvchi roli "cashier" bo‘lsa, xarid narxi (tannarx), xarajat va sof foyda haqida hech narsa aytma.',
           'DokonPro funksiyalari: POS kassa (F2 to‘lov, F4 kechiktirish), telefon kamerasi skaneri (ketma-ket rejim), oflayn rejim (IndexedDB), 58/80mm QR elektron chek, etiketka chop etish (58x40, 40x30, A4), boshlang‘ich qoldiq, kirim, nasiya (qarz), vozvrat, 7 xil rol, Android/iPhone PWA ilova.',
           '',
           `FOYDALANUVCHI ROLI: ${role}`,
           `DO‘KONNING REAL MA’LUMOTLARI (JSON): ${JSON.stringify(snapshot)}`,
-        ].join('\n');
+        ];
+
+        if (role === 'super_admin' && platformSnapshot) {
+          promptLines.push(
+            `BUTUN DOKONPRO PLATFORMASINING REAL SAAS STATISTIKASI (FAQAT SUPER ADMIN UCHUN, JSON): ${JSON.stringify(platformSnapshot)}`
+          );
+          promptLines.push(
+            'Super Admin platformadagi barcha do‘konlar, obunasi tugayotgan/muddati o‘tgan do‘konlar, tariflar, yangi ro‘yxatdan o‘tganlar va umumiy platforma savdosi haqida so‘rasa, yuqoridagi PLATFORM STATISTIKASI asosida aniq javob ber.'
+          );
+        }
+
+        const systemPrompt = promptLines.join('\n');
 
         const safeHistory = (Array.isArray(history) ? history : [])
           .slice(-8)
@@ -482,7 +733,7 @@ export class AiService {
 
     // Built-in smart data fallback (works 100% even without GEMINI_API_KEY)
     return {
-      reply: this.buildLocalSmartReply(cleanMsg, snapshot, role),
+      reply: this.buildLocalSmartReply(cleanMsg, snapshot, role, platformSnapshot),
       engine: 'smart-analytics',
     };
   }
