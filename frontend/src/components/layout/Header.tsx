@@ -12,6 +12,10 @@ import {
   CheckCheck,
   Menu,
   Sparkles,
+  ShieldCheck,
+  Settings,
+  LogOut,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useSidebarStore } from '@/store/sidebarStore';
@@ -31,14 +35,16 @@ interface NotificationItem {
 }
 
 export const Header: React.FC = () => {
-  const { user } = useAuthStore();
+  const { user, logout } = useAuthStore();
   const { openMobile } = useSidebarStore();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const { data: notifData, isLoading: isNotifLoading } = useQuery<{
     items: NotificationItem[];
@@ -76,9 +82,15 @@ export const Header: React.FC = () => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setIsNotifOpen(false);
       }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsNotifOpen(false);
+      if (e.key === 'Escape') {
+        setIsNotifOpen(false);
+        setIsUserMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleEsc);
@@ -248,19 +260,80 @@ export const Header: React.FC = () => {
           )}
         </div>
 
-        {/* User Avatar */}
-        <div className="flex items-center gap-2 pl-2 border-l border-gray-200">
-          <div className="w-8 h-8 rounded-full bg-[#1e3a5f] text-white flex items-center justify-center font-bold text-xs">
-            {user?.firstName ? user.firstName[0].toUpperCase() : 'U'}
-          </div>
-          <div className="hidden md:block text-left">
-            <p className="text-xs font-semibold text-gray-800 leading-tight">
-              {user?.firstName} {user?.lastName}
-            </p>
-            <p className="text-[10px] text-gray-500 leading-tight capitalize">
-              {user?.role?.replace('_', ' ')}
-            </p>
-          </div>
+        {/* User Avatar Dropdown */}
+        <div className="relative pl-2 border-l border-gray-200" ref={userMenuRef}>
+          <button
+            type="button"
+            onClick={() => setIsUserMenuOpen((prev) => !prev)}
+            aria-expanded={isUserMenuOpen}
+            className="flex items-center gap-2 p-1 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#1e3a5f] text-white flex items-center justify-center font-bold text-xs shrink-0">
+              {user?.firstName ? user.firstName[0].toUpperCase() : 'U'}
+            </div>
+            <div className="hidden md:block text-left">
+              <p className="text-xs font-semibold text-gray-800 leading-tight">
+                {user?.firstName} {user?.lastName}
+              </p>
+              <p className="text-[10px] text-gray-500 leading-tight capitalize">
+                {user?.role?.replace('_', ' ')}
+              </p>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-gray-400 hidden md:block" />
+          </button>
+
+          {isUserMenuOpen && (
+            <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-gray-200/90 overflow-hidden z-50">
+              <div className="px-4 py-3 bg-gray-50/80 border-b border-gray-100">
+                <p className="text-xs font-bold text-gray-900 truncate">
+                  {user?.firstName} {user?.lastName}
+                </p>
+                <p className="text-[11px] text-gray-500 truncate mt-0.5">{user?.email}</p>
+              </div>
+              <div className="p-1.5 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsUserMenuOpen(false);
+                    navigate('/settings?tab=profile');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  Profil va Parolni o‘zgartirish
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsUserMenuOpen(false);
+                    navigate('/settings');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Settings className="w-4 h-4 text-gray-500" />
+                  Tizim sozlamalari
+                </button>
+                <div className="my-1 border-t border-gray-100" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsUserMenuOpen(false);
+                    try {
+                      await api.post('/auth/logout');
+                    } catch {
+                      // ignore
+                    }
+                    logout();
+                    navigate('/login');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Tizimdan chiqish
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
       </div>

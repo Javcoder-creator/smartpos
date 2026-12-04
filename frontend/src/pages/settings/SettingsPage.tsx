@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Settings,
@@ -29,12 +30,20 @@ import { useAuthStore } from '@/store/authStore';
 
 export const SettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
   const { user, updateUser } = useAuthStore();
   const isSuperAdmin = user?.role === 'super_admin';
 
+  const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'profile' | 'billing' | 'store' | 'hardware'>(
-    isSuperAdmin ? 'profile' : 'billing'
+    tabParam === 'profile' || isSuperAdmin ? 'profile' : 'billing'
   );
+
+  useEffect(() => {
+    if (tabParam === 'profile') {
+      setActiveTab('profile');
+    }
+  }, [tabParam]);
 
   // Profile & Security form state
   const [firstName, setFirstName] = useState(user?.firstName || '');
