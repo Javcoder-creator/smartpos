@@ -30,6 +30,8 @@ export const resetPasswordSchema = z.object({
 export const updateProfileSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
+  email: z.string().email('Noto‘g‘ri email formati').optional(),
+  currentPassword: z.string().optional(),
   phone: z.string().optional(),
   language: z.enum(['uz', 'ru']).optional(),
   avatarUrl: z.string().url().optional(),

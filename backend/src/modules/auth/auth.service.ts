@@ -328,14 +328,52 @@ export class AuthService {
 
   static async updateProfile(
     userId: string,
-    data: { firstName?: string; lastName?: string; phone?: string; language?: string; avatarUrl?: string }
+    data: {
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      currentPassword?: string;
+      phone?: string;
+      language?: string;
+      avatarUrl?: string;
+    }
   ) {
     const user = await User.findByPk(userId);
     if (!user) {
       throw new AppError('Foydalanuvchi topilmadi', 404);
     }
 
-    await user.update(data);
+    const updates: Record<string, any> = {};
+    if (data.firstName !== undefined) updates.firstName = data.firstName.trim();
+    if (data.lastName !== undefined) updates.lastName = data.lastName.trim();
+    if (data.phone !== undefined) updates.phone = data.phone.trim();
+    if (data.language !== undefined) updates.language = data.language;
+    if (data.avatarUrl !== undefined) updates.avatarUrl = data.avatarUrl;
+
+    if (data.email !== undefined) {
+      const normalizedEmail = data.email.trim().toLowerCase();
+      if (normalizedEmail !== user.email.toLowerCase()) {
+        if (!data.currentPassword) {
+          throw new AppError('Login (email) ni o‘zgartirish uchun joriy parolni kiriting', 400);
+        }
+        const isMatch = await bcrypt.compare(data.currentPassword, user.password);
+        if (!isMatch) {
+          throw new AppError('Joriy parol noto‘g‘ri', 400);
+        }
+        const existing = await User.findOne({
+          where: {
+            email: { [Op.iLike]: normalizedEmail },
+            id: { [Op.ne]: userId },
+          },
+        });
+        if (existing) {
+          throw new AppError('Ushbu email boshqa foydalanuvchi tomonidan band qilingan', 409);
+        }
+        updates.email = normalizedEmail;
+      }
+    }
+
+    await user.update(updates);
     return {
       id: user.id,
       firstName: user.firstName,

@@ -12,6 +12,11 @@ import {
   Layers,
   Save,
   Barcode,
+  ShieldCheck,
+  KeyRound,
+  User as UserIcon,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
@@ -20,10 +25,30 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
+import { useAuthStore } from '@/store/authStore';
 
 export const SettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'billing' | 'store' | 'hardware'>('billing');
+  const { user, updateUser } = useAuthStore();
+  const isSuperAdmin = user?.role === 'super_admin';
+
+  const [activeTab, setActiveTab] = useState<'profile' | 'billing' | 'store' | 'hardware'>(
+    isSuperAdmin ? 'profile' : 'billing'
+  );
+
+  // Profile & Security form state
+  const [firstName, setFirstName] = useState(user?.firstName || '');
+  const [lastName, setLastName] = useState(user?.lastName || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [emailConfirmPassword, setEmailConfirmPassword] = useState('');
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+
+  const emailChanged =
+    email.trim().toLowerCase() !== (user?.email || '').trim().toLowerCase();
 
   // Store form state
   const [storeName, setStoreName] = useState('DokonPro Do‘koni');
@@ -34,6 +59,7 @@ export const SettingsPage: React.FC = () => {
   // 1. Fetch Current Subscription & Quota Usage
   const { data: subData, isLoading: isSubLoading } = useQuery({
     queryKey: ['my-subscription'],
+    enabled: !isSuperAdmin,
     queryFn: async () => {
       const res = await api.get('/subscriptions/current');
       return res.data.data;
@@ -43,11 +69,85 @@ export const SettingsPage: React.FC = () => {
   // 2. Fetch Available Plans for upgrade
   const { data: plans = [], isLoading: isPlansLoading } = useQuery({
     queryKey: ['available-plans'],
+    enabled: !isSuperAdmin,
     queryFn: async () => {
       const res = await api.get('/subscriptions/plans');
       return res.data.data;
     },
   });
+
+  // Profile update mutation
+  const profileMutation = useMutation({
+    mutationFn: async (payload: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      currentPassword?: string;
+    }) => {
+      const res = await api.put('/auth/profile', payload);
+      return res.data.data;
+    },
+    onSuccess: (updated) => {
+      updateUser({
+        firstName: updated.firstName,
+        lastName: updated.lastName,
+        email: updated.email,
+      });
+      setEmailConfirmPassword('');
+      toast.success('Profil va login ma’lumotlari muvaffaqiyatli yangilandi!');
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.message || 'Profilni yangilashda xatolik');
+    },
+  });
+
+  // Password change mutation
+  const passwordMutation = useMutation({
+    mutationFn: async (payload: { currentPassword: string; newPassword: string }) => {
+      const res = await api.put('/auth/change-password', payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      toast.success('Parol muvaffaqiyatli yangilandi!');
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.message || 'Parolni o‘zgartirishda xatolik');
+    },
+  });
+
+  const handleProfileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      toast.error('Ism, familiya va email kiritilishi shart');
+      return;
+    }
+    if (emailChanged && !emailConfirmPassword) {
+      toast.error('Login (email) ni o‘zgartirish uchun joriy parolni kiriting');
+      return;
+    }
+    profileMutation.mutate({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: email.trim(),
+      ...(emailChanged ? { currentPassword: emailConfirmPassword } : {}),
+    });
+  };
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error('Yangi parol kamida 6 ta belgidan iborat bo‘lishi kerak');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast.error('Yangi parollar bir-biriga mos kelmadi');
+      return;
+    }
+    passwordMutation.mutate({ currentPassword, newPassword });
+  };
 
   // 3. Upgrade Plan Mutation
   const upgradeMutation = useMutation({
@@ -92,20 +192,33 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-gray-200 pb-1">
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-1">
         <button
-          onClick={() => setActiveTab('billing')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition ${
-            activeTab === 'billing'
+          onClick={() => setActiveTab('profile')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer inline-flex items-center gap-1.5 ${
+            activeTab === 'profile'
               ? 'bg-[#1e3a5f] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100'
           }`}
         >
-          Obuna va Tariflar (Billing)
+          <ShieldCheck className="w-3.5 h-3.5" />
+          Profil va Xavfsizlik
         </button>
+        {!isSuperAdmin && (
+          <button
+            onClick={() => setActiveTab('billing')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+              activeTab === 'billing'
+                ? 'bg-[#1e3a5f] text-white shadow-xs'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            Obuna va Tariflar (Billing)
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('store')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition ${
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
             activeTab === 'store'
               ? 'bg-[#1e3a5f] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100'
@@ -115,7 +228,7 @@ export const SettingsPage: React.FC = () => {
         </button>
         <button
           onClick={() => setActiveTab('hardware')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition ${
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
             activeTab === 'hardware'
               ? 'bg-[#1e3a5f] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-100'
@@ -124,6 +237,127 @@ export const SettingsPage: React.FC = () => {
           Printer va Skaner uskunalari
         </button>
       </div>
+
+      {/* TAB 0: Profile & Security (Login + Password) */}
+      {activeTab === 'profile' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card
+            title="Profil va Login (Email)"
+            subtitle="Ism, familiya va tizimga kirish emailini yangilash"
+          >
+            <form onSubmit={handleProfileSubmit} className="space-y-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Ism *"
+                  required
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  leftIcon={<UserIcon className="w-4 h-4" />}
+                />
+                <Input
+                  label="Familiya *"
+                  required
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </div>
+
+              <Input
+                label="Login (Email) *"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@dokonpro.uz"
+              />
+
+              {emailChanged && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                  <p className="text-xs font-semibold text-amber-800">
+                    Login (email) ni o‘zgartirishni tasdiqlash uchun joriy parolingizni kiriting:
+                  </p>
+                  <Input
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    placeholder="Joriy parolingiz"
+                    value={emailConfirmPassword}
+                    onChange={(e) => setEmailConfirmPassword(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  variant="accent"
+                  isLoading={profileMutation.isPending}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  Profilni saqlash
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card
+            title="Parolni o‘zgartirish"
+            subtitle="Hisobingiz xavfsizligi uchun kuchli parol o‘rnating"
+          >
+            <form onSubmit={handlePasswordSubmit} className="space-y-4 pt-2">
+              <Input
+                label="Joriy parol *"
+                type={showPasswords ? 'text' : 'password'}
+                required
+                placeholder="Hozirgi parolingiz"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                leftIcon={<KeyRound className="w-4 h-4" />}
+                rightIcon={
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswords((v) => !v)}
+                    className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                    title={showPasswords ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                  >
+                    {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                }
+              />
+
+              <Input
+                label="Yangi parol (kamida 6 ta belgi) *"
+                type={showPasswords ? 'text' : 'password'}
+                required
+                minLength={6}
+                placeholder="Yangi kuchli parol"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+
+              <Input
+                label="Yangi parolni tasdiqlang *"
+                type={showPasswords ? 'text' : 'password'}
+                required
+                minLength={6}
+                placeholder="Yangi parolni qayta yozing"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+              />
+
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  isLoading={passwordMutation.isPending}
+                  leftIcon={<ShieldCheck className="w-4 h-4" />}
+                >
+                  Parolni yangilash
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       {/* TAB 1: Billing & Subscription */}
       {activeTab === 'billing' && (
