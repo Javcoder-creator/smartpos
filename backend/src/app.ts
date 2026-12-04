@@ -41,8 +41,8 @@ app.use(helmet());
 // CORS
 app.use(cors(corsOptions));
 
-// Body parsing
-app.use(express.json({ limit: '10mb' }));
+// Body parsing (2mb cap prevents memory exhaustion from oversized JSON payloads)
+app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Logging

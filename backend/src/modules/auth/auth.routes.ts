@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AuthController } from './auth.controller';
 import { validate } from '../../middleware/validate';
 import { authenticate } from '../../middleware/auth';
+import { authRateLimiter, registerRateLimiter } from '../../middleware/rateLimiter';
 import {
   registerSchema,
   loginSchema,
@@ -14,12 +15,12 @@ import {
 
 const router = Router();
 
-// Public routes
-router.post('/register', validate(registerSchema, 'body'), AuthController.register);
-router.post('/login', validate(loginSchema, 'body'), AuthController.login);
+// Public routes (protected by strict brute-force & anti-spam rate limiters)
+router.post('/register', registerRateLimiter, validate(registerSchema, 'body'), AuthController.register);
+router.post('/login', authRateLimiter, validate(loginSchema, 'body'), AuthController.login);
 router.post('/refresh-token', validate(refreshTokenSchema, 'body'), AuthController.refreshToken);
-router.post('/forgot-password', validate(forgotPasswordSchema, 'body'), AuthController.forgotPassword);
-router.post('/reset-password', validate(resetPasswordSchema, 'body'), AuthController.resetPassword);
+router.post('/forgot-password', authRateLimiter, validate(forgotPasswordSchema, 'body'), AuthController.forgotPassword);
+router.post('/reset-password', authRateLimiter, validate(resetPasswordSchema, 'body'), AuthController.resetPassword);
 
 // Protected routes (requires authentication)
 router.use(authenticate);

@@ -10,12 +10,18 @@ export class FiscalService {
   /**
    * Build Soliq OFD compliant fiscal receipt JSON
    */
-  static async buildReceiptPayload(saleId: string) {
+  static async buildReceiptPayload(saleId: string, businessId?: string) {
     if (!saleId || !UUID_REGEX.test(saleId.trim())) {
       return null;
     }
 
-    const sale = await Sale.findByPk(saleId, {
+    const where: Record<string, any> = { id: saleId };
+    if (businessId) {
+      where.businessId = businessId;
+    }
+
+    const sale = await Sale.findOne({
+      where,
       include: [
         { model: Business, as: 'business' },
         {
