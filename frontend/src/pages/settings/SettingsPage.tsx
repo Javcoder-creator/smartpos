@@ -32,18 +32,18 @@ export const SettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const { user, updateUser } = useAuthStore();
-  const isSuperAdmin = user?.role === 'super_admin';
+  const canManageStore = ['business_owner', 'administrator'].includes(user?.role || '');
 
   const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'profile' | 'billing' | 'store' | 'hardware'>(
-    tabParam === 'profile' || isSuperAdmin ? 'profile' : 'billing'
+    tabParam === 'profile' || !canManageStore ? 'profile' : 'billing'
   );
 
   useEffect(() => {
-    if (tabParam === 'profile') {
+    if (tabParam === 'profile' || (!canManageStore && (activeTab === 'billing' || activeTab === 'store'))) {
       setActiveTab('profile');
     }
-  }, [tabParam]);
+  }, [tabParam, canManageStore, activeTab]);
 
   // Profile & Security form state
   const [firstName, setFirstName] = useState(user?.firstName || '');
@@ -59,16 +59,35 @@ export const SettingsPage: React.FC = () => {
   const emailChanged =
     email.trim().toLowerCase() !== (user?.email || '').trim().toLowerCase();
 
-  // Store form state
-  const [storeName, setStoreName] = useState('DokonPro Do‘koni');
-  const [storePhone, setStorePhone] = useState('+998 71 200 00 00');
+  // Store form state (loaded from real DB)
+  const [storeName, setStoreName] = useState(user?.businessName || '');
+  const [storePhone, setStorePhone] = useState('');
   const [receiptFooter, setReceiptFooter] = useState('Xaridingiz uchun rahmat! Yana kutib qolamiz.');
   const [receiptWidth, setReceiptWidth] = useState<'58mm' | '80mm'>('80mm');
+
+  // 0. Fetch Real Store Settings
+  const { data: businessData } = useQuery({
+    queryKey: ['my-business-settings'],
+    enabled: canManageStore,
+    queryFn: async () => {
+      const res = await api.get('/auth/business');
+      return res.data.data;
+    },
+  });
+
+  useEffect(() => {
+    if (businessData) {
+      setStoreName(businessData.name || '');
+      setStorePhone(businessData.phone || '');
+      setReceiptFooter(businessData.receiptFooter || 'Xaridingiz uchun rahmat! Yana kutib qolamiz.');
+      setReceiptWidth(businessData.receiptWidth === '58mm' ? '58mm' : '80mm');
+    }
+  }, [businessData]);
 
   // 1. Fetch Current Subscription & Quota Usage
   const { data: subData, isLoading: isSubLoading } = useQuery({
     queryKey: ['my-subscription'],
-    enabled: !isSuperAdmin,
+    enabled: canManageStore,
     queryFn: async () => {
       const res = await api.get('/subscriptions/current');
       return res.data.data;
@@ -78,7 +97,7 @@ export const SettingsPage: React.FC = () => {
   // 2. Fetch Available Plans for upgrade
   const { data: plans = [], isLoading: isPlansLoading } = useQuery({
     queryKey: ['available-plans'],
-    enabled: !isSuperAdmin,
+    enabled: canManageStore,
     queryFn: async () => {
       const res = await api.get('/subscriptions/plans');
       return res.data.data;
@@ -176,9 +195,37 @@ export const SettingsPage: React.FC = () => {
     },
   });
 
+  // Save Store Settings Mutation (persists to PostgreSQL)
+  const storeSettingsMutation = useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      phone: string;
+      receiptFooter: string;
+      receiptWidth: '58mm' | '80mm';
+    }) => {
+      const res = await api.put('/auth/business', payload);
+      return res.data.data;
+    },
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['my-business-settings'] });
+      if (updated?.name) {
+        updateUser({ businessName: updated.name });
+      }
+      toast.success('Do‘kon sozlamalari bazaga saqlandi!');
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.message || 'Sozlamalarni saqlashda xatolik');
+    },
+  });
+
   const handleSaveStoreSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success('Do‘kon sozlamalari muvaffaqiyatli saqlandi');
+    storeSettingsMutation.mutate({
+      name: storeName,
+      phone: storePhone,
+      receiptFooter,
+      receiptWidth,
+    });
   };
 
   const usage = subData?.usage || {
@@ -213,7 +260,7 @@ export const SettingsPage: React.FC = () => {
           <ShieldCheck className="w-3.5 h-3.5" />
           Profil va Xavfsizlik
         </button>
-        {!isSuperAdmin && (
+        {canManageStore && (
           <button
             onClick={() => setActiveTab('billing')}
             className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
@@ -225,16 +272,18 @@ export const SettingsPage: React.FC = () => {
             Obuna va Tariflar (Billing)
           </button>
         )}
-        <button
-          onClick={() => setActiveTab('store')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
-            activeTab === 'store'
-              ? 'bg-[#1e3a5f] text-white shadow-xs'
-              : 'text-gray-600 hover:bg-gray-100'
-          }`}
-        >
-          Do‘kon parametrlari
-        </button>
+        {canManageStore && (
+          <button
+            onClick={() => setActiveTab('store')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+              activeTab === 'store'
+                ? 'bg-[#1e3a5f] text-white shadow-xs'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            Do‘kon parametrlari
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('hardware')}
           className={`px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
@@ -577,7 +626,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div className="flex justify-end pt-2">
-              <Button type="submit" className="gap-1.5 text-xs">
+              <Button type="submit" isLoading={storeSettingsMutation.isPending} className="gap-1.5 text-xs">
                 <Save className="w-4 h-4" />
                 Sozlamalarni saqlash
               </Button>

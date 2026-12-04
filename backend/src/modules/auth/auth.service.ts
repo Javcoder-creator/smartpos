@@ -26,15 +26,42 @@ import {
 export class AuthService {
   static async register(data: {
     businessName: string;
-    email: string;
+    email?: string;
     password: string;
     firstName: string;
     lastName: string;
     phone?: string;
   }) {
-    const existingUser = await User.findOne({ where: { email: data.email } });
+    const cleanPhone = data.phone?.trim() || undefined;
+    const phoneDigits = cleanPhone ? cleanPhone.replace(/\D/g, '') : '';
+    const normalizedEmail = data.email?.trim().toLowerCase()
+      || (phoneDigits.length >= 7 ? `u${phoneDigits}@phone.dokonpro.uz` : '');
+
+    if (!normalizedEmail) {
+      throw new AppError('Email yoki telefon raqam kiritilishi shart', 400);
+    }
+
+    const existingUser = await User.findOne({
+      where: { email: { [Op.iLike]: normalizedEmail } },
+    });
     if (existingUser) {
-      throw new AppError('Ushbu email bilan ro‘yxatdan o‘tilgan', 400);
+      throw new AppError('Ushbu email yoki telefon raqam bilan allaqachon ro‘yxatdan o‘tilgan', 400);
+    }
+
+    if (phoneDigits.length >= 7) {
+      const candidates = new Set<string>([phoneDigits]);
+      if (phoneDigits.length === 9) candidates.add(`998${phoneDigits}`);
+      if (phoneDigits.length === 12 && phoneDigits.startsWith('998')) candidates.add(phoneDigits.slice(3));
+
+      const existingPhone = await User.findOne({
+        where: sequelize.where(
+          sequelize.fn('REGEXP_REPLACE', sequelize.col('User.phone'), '[^0-9]', '', 'g'),
+          { [Op.in]: Array.from(candidates) }
+        ),
+      });
+      if (existingPhone) {
+        throw new AppError('Ushbu telefon raqam bilan allaqachon ro‘yxatdan o‘tilgan', 400);
+      }
     }
 
     const transaction = await sequelize.transaction();
@@ -57,8 +84,8 @@ export class AuthService {
           id: uuidv4(),
           name: data.businessName,
           slug,
-          email: data.email,
-          phone: data.phone,
+          email: normalizedEmail,
+          phone: cleanPhone,
           timezone: 'Asia/Tashkent',
           currency: 'UZS',
           defaultLanguage: 'uz',
@@ -125,8 +152,8 @@ export class AuthService {
         {
           id: uuidv4(),
           businessId: business.id,
-          email: data.email,
-          phone: data.phone,
+          email: normalizedEmail,
+          phone: cleanPhone,
           password: hashedPassword,
           firstName: data.firstName,
           lastName: data.lastName,
@@ -430,6 +457,70 @@ export class AuthService {
     await user.update({ password: hashedPassword, refreshToken: undefined });
 
     return { success: true, message: 'Parol muvaffaqiyatli yangilandi' };
+  }
+
+  static async getBusinessSettings(businessId: string) {
+    const business = await Business.findByPk(businessId, {
+      attributes: ['id', 'name', 'phone', 'address', 'city', 'settings'],
+    });
+    if (!business) {
+      throw new AppError('Do‘kon topilmadi', 404);
+    }
+    const settings = (business.settings || {}) as Record<string, any>;
+    return {
+      id: business.id,
+      name: business.name,
+      phone: business.phone || '',
+      address: business.address || '',
+      receiptFooter: settings.receiptFooter || 'Xaridingiz uchun rahmat! Yana kutib qolamiz.',
+      receiptWidth: settings.receiptWidth === '58mm' ? '58mm' : '80mm',
+    };
+  }
+
+  static async updateBusinessSettings(
+    businessId: string,
+    data: {
+      name?: string;
+      phone?: string;
+      address?: string;
+      receiptFooter?: string;
+      receiptWidth?: '58mm' | '80mm';
+    }
+  ) {
+    const business = await Business.findByPk(businessId);
+    if (!business) {
+      throw new AppError('Do‘kon topilmadi', 404);
+    }
+
+    const nextName = data.name?.trim();
+    if (nextName !== undefined && nextName.length < 2) {
+      throw new AppError('Do‘kon nomi kamida 2 ta belgidan iborat bo‘lishi kerak', 400);
+    }
+
+    const currentSettings = (business.settings || {}) as Record<string, any>;
+    const nextSettings = {
+      ...currentSettings,
+      ...(data.receiptFooter !== undefined ? { receiptFooter: String(data.receiptFooter).trim() } : {}),
+      ...(data.receiptWidth === '58mm' || data.receiptWidth === '80mm'
+        ? { receiptWidth: data.receiptWidth }
+        : {}),
+    };
+
+    await business.update({
+      ...(nextName ? { name: nextName } : {}),
+      ...(data.phone !== undefined ? { phone: String(data.phone).trim() } : {}),
+      ...(data.address !== undefined ? { address: String(data.address).trim() } : {}),
+      settings: nextSettings,
+    });
+
+    return {
+      id: business.id,
+      name: business.name,
+      phone: business.phone || '',
+      address: business.address || '',
+      receiptFooter: nextSettings.receiptFooter || 'Xaridingiz uchun rahmat! Yana kutib qolamiz.',
+      receiptWidth: nextSettings.receiptWidth === '58mm' ? '58mm' : '80mm',
+    };
   }
 
   static async forgotPassword(email: string) {

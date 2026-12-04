@@ -100,6 +100,33 @@ export class AuthController {
     }
   }
 
+  static async getBusinessSettings(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user?.businessId) {
+        throw new AppError('Do‘kon aniqlanmadi', 404);
+      }
+      const data = await AuthService.getBusinessSettings(req.user.businessId);
+      return sendSuccess(res, data, 'Do‘kon sozlamalari');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateBusinessSettings(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user?.businessId) {
+        throw new AppError('Do‘kon aniqlanmadi', 404);
+      }
+      if (!['business_owner', 'administrator', 'super_admin'].includes(req.user.role)) {
+        throw new AppError('Do‘kon sozlamalarini faqat do‘kon egasi yoki administrator o‘zgartira oladi', 403);
+      }
+      const updated = await AuthService.updateBusinessSettings(req.user.businessId, req.body);
+      return sendSuccess(res, updated, 'Do‘kon sozlamalari saqlandi');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async changePassword(req: Request, res: Response, next: NextFunction) {
     try {
       if (!req.user?.id) {

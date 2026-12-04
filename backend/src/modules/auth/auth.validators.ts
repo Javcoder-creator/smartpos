@@ -1,13 +1,28 @@
 import { z } from 'zod';
 
-export const registerSchema = z.object({
-  businessName: z.string().min(2, 'Biznes nomi kamida 2 ta belgidan iborat bo‘lishi kerak'),
-  email: z.string().email('Noto‘g‘ri email formati'),
-  password: z.string().min(6, 'Parol kamida 6 ta belgidan iborat bo‘lishi kerak'),
-  firstName: z.string().min(1, 'Ism kiritilishi shart'),
-  lastName: z.string().min(1, 'Familiya kiritilishi shart'),
-  phone: z.string().optional(),
-});
+export const registerSchema = z
+  .object({
+    businessName: z.string().trim().min(2, 'Biznes nomi kamida 2 ta belgidan iborat bo‘lishi kerak'),
+    email: z
+      .string()
+      .trim()
+      .email('Noto‘g‘ri email formati')
+      .optional()
+      .or(z.literal('')),
+    password: z.string().min(6, 'Parol kamida 6 ta belgidan iborat bo‘lishi kerak'),
+    firstName: z.string().trim().min(1, 'Ism kiritilishi shart'),
+    lastName: z.string().trim().min(1, 'Familiya kiritilishi shart'),
+    phone: z.string().trim().optional().or(z.literal('')),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.email) ||
+      Boolean(data.phone && data.phone.replace(/\D/g, '').length >= 7),
+    {
+      message: 'Email yoki telefon raqamdan kamida bittasini kiriting',
+      path: ['phone'],
+    }
+  );
 
 export const loginSchema = z.object({
   email: z.string().trim().min(3, 'Email yoki telefon raqam kiritilishi shart'),

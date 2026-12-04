@@ -72,7 +72,13 @@ export const ForgotPasswordPage: React.FC = () => {
             {t('auth.sendResetLink')}
           </Button>
 
-          <div className="text-center pt-2">
+          <div className="p-3 rounded-xl bg-blue-50 border border-blue-200/80 text-[11px] text-blue-900 leading-relaxed">
+            <strong>Email kiritmasdan telefon raqam bilan kirganmisiz?</strong>
+            <br />
+            Agar kassir/xodim bo‘lsangiz — do‘kon egasiga murojaat qiling (<em>Xodimlar</em> bo‘limidan 10 soniyada yangi parol o‘rnatib beradi). Do‘kon egasi bo‘lsangiz — Super Admin yordam xizmatiga yozing.
+          </div>
+
+          <div className="text-center pt-1">
             <Link
               to="/login"
               className="inline-flex items-center gap-1.5 text-xs text-gray-600 hover:text-[#1e3a5f] font-medium"

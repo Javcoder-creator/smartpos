@@ -340,8 +340,12 @@ export const EmployeesPage: React.FC = () => {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!formData.firstName || !formData.email || !formData.roleId) {
-              toast.error('Ism, email va rol tanlanishi shart');
+            if (!formData.firstName || !formData.roleId) {
+              toast.error('Ism va rol tanlanishi shart');
+              return;
+            }
+            if (!editingEmployee && !formData.email.trim() && formData.phone.replace(/\D/g, '').length < 7) {
+              toast.error('Telefon raqam yoki emaildan kamida bittasini kiriting');
               return;
             }
             saveMutation.mutate(formData);
@@ -369,23 +373,26 @@ export const EmployeesPage: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">Email (Login) *</label>
-              <Input
-                type="email"
-                placeholder="xodim@dokonpro.uz"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                disabled={!!editingEmployee}
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700">Telefon raqam</label>
+              <label className="text-xs font-semibold text-gray-700">
+                Telefon raqam (Login) {!formData.email.trim() ? '*' : ''}
+              </label>
               <Input
                 placeholder="+998 90 123 45 67"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-gray-700">
+                Email <span className="font-normal text-gray-400">(ixtiyoriy)</span>
+              </label>
+              <Input
+                type="email"
+                placeholder="xodim@gmail.com (bo‘lmasa bo‘sh qoldiring)"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                disabled={!!editingEmployee}
               />
             </div>
 

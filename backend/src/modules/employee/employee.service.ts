@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
+import { Op } from 'sequelize';
 import { v4 as uuidv4 } from 'uuid';
-import { User, Role, Branch, Permission } from '../../database/models';
+import { sequelize, User, Role, Branch, Permission } from '../../database/models';
 import { AppError } from '../../utils/AppError';
 import { SubscriptionService } from '../subscription/subscription.service';
 
@@ -43,15 +44,21 @@ export class EmployeeService {
     data: {
       firstName: string;
       lastName?: string;
-      email: string;
+      email?: string;
       phone?: string;
       password?: string;
       roleId: string;
       branchId?: string;
     }
   ) {
-    if (!data.firstName || !data.email || !data.roleId) {
-      throw new AppError('Ism, email va rol tanlanishi shart', 400);
+    const cleanPhone = data.phone?.trim() || undefined;
+    const phoneDigits = cleanPhone ? cleanPhone.replace(/\D/g, '') : '';
+    const normalizedEmail =
+      data.email?.trim().toLowerCase() ||
+      (phoneDigits.length >= 7 ? `u${phoneDigits}@phone.dokonpro.uz` : '');
+
+    if (!data.firstName || !data.roleId || !normalizedEmail) {
+      throw new AppError('Ism, rol va email yoki telefon raqam kiritilishi shart', 400);
     }
 
     await SubscriptionService.assertQuota(businessId, 'cashiers');
@@ -68,9 +75,25 @@ export class EmployeeService {
       }
     }
 
-    const existing = await User.findOne({ where: { email: data.email } });
+    const existing = await User.findOne({ where: { email: { [Op.iLike]: normalizedEmail } } });
     if (existing) {
-      throw new AppError('Ushbu email bilan foydalanuvchi allaqachon mavjud', 400);
+      throw new AppError('Ushbu email yoki telefon raqam bilan foydalanuvchi allaqachon mavjud', 400);
+    }
+
+    if (phoneDigits.length >= 7) {
+      const candidates = new Set<string>([phoneDigits]);
+      if (phoneDigits.length === 9) candidates.add(`998${phoneDigits}`);
+      if (phoneDigits.length === 12 && phoneDigits.startsWith('998')) candidates.add(phoneDigits.slice(3));
+
+      const existingPhone = await User.findOne({
+        where: sequelize.where(
+          sequelize.fn('REGEXP_REPLACE', sequelize.col('User.phone'), '[^0-9]', '', 'g'),
+          { [Op.in]: Array.from(candidates) }
+        ),
+      });
+      if (existingPhone) {
+        throw new AppError('Ushbu telefon raqam bilan foydalanuvchi allaqachon mavjud', 400);
+      }
     }
 
     const rawPassword = data.password || 'Employee@123';
@@ -81,10 +104,10 @@ export class EmployeeService {
       businessId,
       branchId: data.branchId || undefined,
       roleId: data.roleId,
-      firstName: data.firstName,
-      lastName: data.lastName,
-      email: data.email,
-      phone: data.phone,
+      firstName: data.firstName.trim(),
+      lastName: data.lastName?.trim(),
+      email: normalizedEmail,
+      phone: cleanPhone,
       password: hashedPassword,
       isActive: true,
       language: 'uz',

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User, Building, Phone, ArrowRight } from 'lucide-react';
+import { Mail, Lock, User, Building, Phone, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +23,7 @@ export const RegisterPage: React.FC = () => {
     confirmPassword: '',
   });
 
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +34,11 @@ export const RegisterPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!formData.email.trim() && formData.phone.replace(/\D/g, '').length < 7) {
+      setError('Telefon raqam yoki emaildan kamida bittasini kiriting');
+      return;
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setError('Parollar bir-biriga mos kelmadi');
@@ -122,41 +128,53 @@ export const RegisterPage: React.FC = () => {
         </div>
 
         <Input
-          label={t('auth.email')}
-          name="email"
-          type="email"
-          required
-          placeholder="ali@omad.uz"
-          value={formData.email}
-          onChange={handleChange}
-          leftIcon={<Mail className="w-4 h-4" />}
-        />
-
-        <Input
-          label={t('auth.phone')}
+          label="Telefon raqam (Login) *"
           name="phone"
+          required={!formData.email.trim()}
           placeholder="+998 90 123 45 67"
           value={formData.phone}
           onChange={handleChange}
           leftIcon={<Phone className="w-4 h-4" />}
         />
 
-        <div className="grid grid-cols-2 gap-3">
+        <Input
+          label="Email (ixtiyoriy — parol tiklash uchun)"
+          name="email"
+          type="email"
+          placeholder="ali@gmail.com"
+          value={formData.email}
+          onChange={handleChange}
+          leftIcon={<Mail className="w-4 h-4" />}
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
             label={t('auth.password')}
             name="password"
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             required
+            minLength={6}
             placeholder="••••••••"
             value={formData.password}
             onChange={handleChange}
             leftIcon={<Lock className="w-4 h-4" />}
+            rightIcon={
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
           />
           <Input
             label={t('auth.confirmPassword')}
             name="confirmPassword"
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             required
+            minLength={6}
             placeholder="••••••••"
             value={formData.confirmPassword}
             onChange={handleChange}

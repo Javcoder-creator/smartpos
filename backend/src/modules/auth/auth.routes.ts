@@ -27,5 +27,7 @@ router.post('/logout', AuthController.logout);
 router.get('/me', AuthController.getMe);
 router.put('/profile', validate(updateProfileSchema, 'body'), AuthController.updateProfile);
 router.put('/change-password', validate(changePasswordSchema, 'body'), AuthController.changePassword);
+router.get('/business', AuthController.getBusinessSettings);
+router.put('/business', AuthController.updateBusinessSettings);
 
 export default router;
