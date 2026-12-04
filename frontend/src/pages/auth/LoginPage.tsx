@@ -67,10 +67,11 @@ export const LoginPage: React.FC = () => {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label={t('auth.email')}
-          type="email"
+          label="Email yoki telefon raqam"
+          type="text"
+          autoComplete="username"
           required
-          placeholder="admin@dokonpro.uz"
+          placeholder="email@gmail.com yoki +998 90 123 45 67"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}

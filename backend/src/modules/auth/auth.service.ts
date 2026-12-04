@@ -178,17 +178,47 @@ export class AuthService {
   }
 
   static async login(data: { email: string; password: string }) {
-    const user = await User.findOne({
-      where: { email: data.email },
-      include: [
-        { model: Role, as: 'role' },
-        { model: Business, as: 'business' },
-        { model: Branch, as: 'branch' },
-      ],
+    const rawIdentifier = String(data.email || '').trim();
+    const digitsOnly = rawIdentifier.replace(/\D/g, '');
+    const isEmailInput = rawIdentifier.includes('@');
+
+    const includeRelations = [
+      { model: Role, as: 'role' },
+      { model: Business, as: 'business' },
+      { model: Branch, as: 'branch' },
+    ];
+
+    let user = await User.findOne({
+      where: { email: { [Op.iLike]: rawIdentifier } },
+      include: includeRelations,
     });
 
+    // If not found by email and input looks like a phone number, match normalized phone digits
+    if (!user && !isEmailInput && digitsOnly.length >= 7) {
+      const candidatePhones = new Set<string>([digitsOnly]);
+      if (digitsOnly.length === 9) {
+        candidatePhones.add(`998${digitsOnly}`);
+      } else if (digitsOnly.length === 12 && digitsOnly.startsWith('998')) {
+        candidatePhones.add(digitsOnly.slice(3));
+      }
+
+      const candidatesArr = Array.from(candidatePhones);
+      user = await User.findOne({
+        where: {
+          [Op.or]: [
+            { phone: rawIdentifier },
+            sequelize.where(
+              sequelize.fn('REGEXP_REPLACE', sequelize.col('User.phone'), '[^0-9]', '', 'g'),
+              { [Op.in]: candidatesArr }
+            ),
+          ],
+        },
+        include: includeRelations,
+      });
+    }
+
     if (!user) {
-      throw new AppError('Email yoki parol noto‘g‘ri', 401);
+      throw new AppError('Login (email/telefon) yoki parol noto‘g‘ri', 401);
     }
 
     if (!user.isActive) {
@@ -197,7 +227,7 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(data.password, user.password);
     if (!isMatch) {
-      throw new AppError('Email yoki parol noto‘g‘ri', 401);
+      throw new AppError('Login (email/telefon) yoki parol noto‘g‘ri', 401);
     }
 
     const userRole = (user as any).role?.slug || 'cashier';

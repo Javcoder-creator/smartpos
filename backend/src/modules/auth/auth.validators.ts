@@ -10,7 +10,7 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Noto‘g‘ri email formati'),
+  email: z.string().trim().min(3, 'Email yoki telefon raqam kiritilishi shart'),
   password: z.string().min(1, 'Parol kiritilishi shart'),
 });
 
