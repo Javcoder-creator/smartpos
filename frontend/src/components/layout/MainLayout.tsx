@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import clsx from 'clsx';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { SubscriptionBanner } from './SubscriptionBanner';
 import { AiAssistantWidget } from '@/components/ui/AiAssistantWidget';
 import { useSidebarStore } from '@/store/sidebarStore';
 
@@ -19,6 +20,7 @@ export const MainLayout: React.FC = () => {
         )}
       >
         <Header />
+        <SubscriptionBanner />
         <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6">
           <Outlet />
         </main>
