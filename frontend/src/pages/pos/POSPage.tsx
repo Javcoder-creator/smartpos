@@ -194,6 +194,17 @@ export const POSPage: React.FC = () => {
 
   const activeBranch = branches[0];
 
+  // 2b. Fetch Business Receipt Settings (receiptFooter, receiptWidth)
+  const { data: businessSettings } = useQuery({
+    queryKey: ['my-business-settings'],
+    enabled: !!user?.businessId,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const res = await api.get('/auth/business');
+      return res.data.data;
+    },
+  });
+
   // 3. Fetch Categories
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
@@ -875,25 +886,49 @@ export const POSPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 p-1">
                 {products.map((p) => {
                   const inCartItem = cart.find((it) => it.id === p.id);
+                  const hasStockInfo = p.currentStock !== undefined && p.currentStock !== null;
+                  const stockNum = hasStockInfo ? Number(p.currentStock) : null;
+                  const minStock = Number(p.minStockQty) || 5;
+                  const isOutOfStock = stockNum !== null && stockNum <= 0;
+                  const isLowStock = stockNum !== null && stockNum > 0 && stockNum <= minStock;
                   return (
                     <div
                       key={p.id}
                       onClick={() => addToCart(p)}
                       className={`relative group bg-white border rounded-xl p-2.5 cursor-pointer flex flex-col justify-between hover:border-emerald-500 hover:shadow-md transition-all active:scale-[0.98] ${
-                        inCartItem ? 'border-emerald-500 ring-1 ring-emerald-500/30 bg-emerald-50/10' : 'border-gray-200'
+                        inCartItem
+                          ? 'border-emerald-500 ring-1 ring-emerald-500/30 bg-emerald-50/10'
+                          : isOutOfStock
+                          ? 'border-rose-200/80 opacity-75'
+                          : 'border-gray-200'
                       }`}
                     >
                       {inCartItem && (
-                        <span className="absolute -top-1.5 -right-1.5 bg-emerald-600 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center shadow-xs">
+                        <span className="absolute -top-1.5 -right-1.5 bg-emerald-600 text-white text-[10px] font-black min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow-xs">
                           {inCartItem.quantity}
                         </span>
                       )}
 
                       <div>
-                        <div className="text-[10px] font-mono text-gray-400 truncate">
-                          {p.sku || p.barcode || 'Kod yo‘q'}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-mono text-gray-400 truncate">
+                            {p.sku || p.barcode || 'Kod yo‘q'}
+                          </span>
+                          {stockNum !== null && (
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                                isOutOfStock
+                                  ? 'bg-rose-50 text-rose-600'
+                                  : isLowStock
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-emerald-50 text-emerald-700'
+                              }`}
+                            >
+                              {isOutOfStock ? 'Tugagan' : `${stockNum} ${p.unit || 'dona'}`}
+                            </span>
+                          )}
                         </div>
-                        <h4 className="text-xs font-bold text-gray-900 mt-0.5 line-clamp-2 leading-tight">
+                        <h4 className="text-xs font-bold text-gray-900 mt-1 line-clamp-2 leading-tight">
                           {p.name}
                         </h4>
                       </div>
@@ -1004,20 +1039,38 @@ export const POSPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Quantity Stepper */}
-                  <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-lg px-1 py-0.5">
+                  {/* Quantity Stepper + Direct Input (supports 0.5 kg, 50 dona, etc.) */}
+                  <div className="flex items-center gap-0.5 bg-white border border-gray-200 rounded-lg px-1 py-0.5">
                     <button
-                      onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                      className="p-1 hover:bg-gray-100 rounded text-gray-600"
+                      type="button"
+                      onClick={() =>
+                        updateQuantity(item.id, Math.round((item.quantity - 1) * 1000) / 1000)
+                      }
+                      className="p-1 hover:bg-gray-100 rounded text-gray-600 cursor-pointer"
                     >
                       <Minus className="w-3 h-3" />
                     </button>
-                    <span className="w-6 text-center text-xs font-bold text-gray-900">
-                      {item.quantity}
-                    </span>
+                    <input
+                      type="number"
+                      min="0.001"
+                      step="any"
+                      value={item.quantity}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (Number.isFinite(val) && val > 0) {
+                          updateQuantity(item.id, val);
+                        }
+                      }}
+                      aria-label="Miqdor"
+                      className="w-12 text-center text-xs font-bold text-gray-900 bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
                     <button
-                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                      className="p-1 hover:bg-gray-100 rounded text-gray-600"
+                      type="button"
+                      onClick={() =>
+                        updateQuantity(item.id, Math.round((item.quantity + 1) * 1000) / 1000)
+                      }
+                      className="p-1 hover:bg-gray-100 rounded text-gray-600 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -1276,23 +1329,34 @@ export const POSPage: React.FC = () => {
             {/* Printable Thermal Receipt Container */}
             <div
               id="printable-receipt"
-              className="bg-white p-4 border border-dashed border-gray-300 rounded-lg font-mono text-xs text-gray-800 space-y-2.5 max-w-sm mx-auto shadow-inner"
+              data-width={businessSettings?.receiptWidth || '80mm'}
+              className={`bg-white p-4 border border-dashed border-gray-300 rounded-lg font-mono text-xs text-gray-800 space-y-2.5 mx-auto shadow-inner ${
+                businessSettings?.receiptWidth === '58mm' ? 'max-w-[260px]' : 'max-w-sm'
+              }`}
             >
               <div className="text-center border-b border-gray-200 pb-2">
                 <h3 className="text-sm font-black text-gray-900 tracking-wider uppercase">
-                  {completedSale.business?.name || user?.businessName || 'DokonPro'}
+                  {completedSale.business?.name || businessSettings?.name || user?.businessName || 'DokonPro'}
                 </h3>
                 <p className="text-[10px] text-gray-500 mt-0.5">{completedSale.branch?.name || 'Asosiy filial'}</p>
-                {(completedSale.branch?.phone || completedSale.business?.phone) && (
+                {(completedSale.branch?.phone || completedSale.business?.phone || businessSettings?.phone) && (
                   <p className="text-[10px] text-gray-500">
-                    {completedSale.branch?.phone || completedSale.business?.phone}
+                    {completedSale.branch?.phone || completedSale.business?.phone || businessSettings?.phone}
                   </p>
                 )}
               </div>
 
               <div className="flex justify-between text-[10px] text-gray-500">
                 <span>Chek: {completedSale.saleNumber}</span>
-                <span>{new Date(completedSale.createdAt).toLocaleDateString('uz-UZ')}</span>
+                <span>
+                  {new Date(completedSale.createdAt).toLocaleString('uz-UZ', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
               </div>
 
               {completedSale.customer && (
@@ -1374,7 +1438,9 @@ export const POSPage: React.FC = () => {
                     )}
                   </>
                 )}
-                <p className="pt-0.5">Xaridingiz uchun rahmat!</p>
+                <p className="pt-0.5">
+                  {businessSettings?.receiptFooter || 'Xaridingiz uchun rahmat!'}
+                </p>
                 <p className="text-[8px] text-gray-400">DokonPro • dokonpro.uz</p>
               </div>
             </div>

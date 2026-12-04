@@ -46,6 +46,12 @@ body {
     background: #ffffff !important;
   }
 
+  #printable-receipt[data-width="58mm"] {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    padding: 2.5mm !important;
+  }
+
   #printable-labels {
     position: fixed !important;
     top: 0 !important;
