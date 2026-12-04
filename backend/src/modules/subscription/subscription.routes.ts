@@ -10,6 +10,6 @@ router.use(authenticate);
 
 router.get('/plans', SubscriptionController.getPlans);
 router.get('/current', tenantMiddleware, authorize('business_owner', 'administrator'), SubscriptionController.getCurrent);
-router.post('/upgrade', tenantMiddleware, authorize('business_owner', 'administrator'), SubscriptionController.upgrade);
+router.post('/upgrade', tenantMiddleware, authorize('super_admin'), SubscriptionController.upgrade);
 
 export default router;

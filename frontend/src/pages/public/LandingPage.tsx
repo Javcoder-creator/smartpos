@@ -502,7 +502,21 @@ export const LandingPage: React.FC = () => {
             <span className="text-gray-500">• dokonpro.uz</span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a
+              href="tel:+998871055905"
+              className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors"
+            >
+              📞 +998 87 105 59 05
+            </a>
+            <a
+              href="https://t.me/Jvhr_005"
+              target="_blank"
+              rel="noreferrer"
+              className="text-sky-400 hover:text-sky-300 font-semibold transition-colors"
+            >
+              ✈️ Telegram (@Jvhr_005)
+            </a>
             <Link to="/login" className="hover:text-white transition-colors">
               Kirish
             </Link>

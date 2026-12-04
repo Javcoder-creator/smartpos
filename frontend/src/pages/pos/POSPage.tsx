@@ -322,13 +322,28 @@ export const POSPage: React.FC = () => {
   const discount = Number(globalDiscount) || 0;
   const grandTotal = Math.max(0, subtotal - discount);
 
-  // Add product to cart
+  // Add product to cart (with instant stock guard)
   const addToCart = (product: any) => {
+    const hasStockInfo = product.currentStock !== undefined && product.currentStock !== null;
+    const availableStock = hasStockInfo ? Number(product.currentStock) : null;
+    const existing = cart.find((item) => item.id === product.id);
+    const nextQty = existing ? existing.quantity + 1 : 1;
+
+    if (availableStock !== null && availableStock <= 0) {
+      toast.error(`${product.name} — omborda qolmagan (0 ${product.unit || 'dona'})`);
+      return;
+    }
+
+    if (availableStock !== null && nextQty > availableStock) {
+      toast.error(`Omborda faqat ${availableStock} ${product.unit || 'dona'} mavjud`);
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
-      if (existing) {
+      const found = prev.find((item) => item.id === product.id);
+      if (found) {
         return prev.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+          item.id === product.id ? { ...item, quantity: Math.round((item.quantity + 1) * 1000) / 1000 } : item
         );
       } else {
         return [
@@ -350,11 +365,22 @@ export const POSPage: React.FC = () => {
     barcodeInputRef.current?.focus();
   };
 
-  // Update item quantity
+  // Update item quantity (with stock guard)
   const updateQuantity = (productId: string, qty: number) => {
     if (qty <= 0) {
       removeFromCart(productId);
       return;
+    }
+    const prod = products.find((p) => p.id === productId);
+    if (prod && prod.currentStock !== undefined && prod.currentStock !== null) {
+      const maxStock = Number(prod.currentStock);
+      if (qty > maxStock) {
+        toast.error(`Omborda faqat ${maxStock} ${prod.unit || 'dona'} mavjud`);
+        setCart((prev) =>
+          prev.map((item) => (item.id === productId ? { ...item, quantity: maxStock } : item))
+        );
+        return;
+      }
     }
     setCart((prev) =>
       prev.map((item) => (item.id === productId ? { ...item, quantity: qty } : item))

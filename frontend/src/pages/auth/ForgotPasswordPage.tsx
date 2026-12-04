@@ -72,10 +72,28 @@ export const ForgotPasswordPage: React.FC = () => {
             {t('auth.sendResetLink')}
           </Button>
 
-          <div className="p-3 rounded-xl bg-blue-50 border border-blue-200/80 text-[11px] text-blue-900 leading-relaxed">
-            <strong>Email kiritmasdan telefon raqam bilan kirganmisiz?</strong>
-            <br />
-            Agar kassir/xodim bo‘lsangiz — do‘kon egasiga murojaat qiling (<em>Xodimlar</em> bo‘limidan 10 soniyada yangi parol o‘rnatib beradi). Do‘kon egasi bo‘lsangiz — Super Admin yordam xizmatiga yozing.
+          <div className="p-3 rounded-xl bg-blue-50 border border-blue-200/80 text-[11px] text-blue-900 leading-relaxed space-y-1.5">
+            <p>
+              <strong>Email kiritmasdan telefon raqam bilan kirganmisiz?</strong>
+              <br />
+              Agar kassir/xodim bo‘lsangiz — do‘kon egasiga murojaat qiling (<em>Xodimlar</em> bo‘limidan 10 soniyada yangi parol o‘rnatib beradi).
+            </p>
+            <p>
+              Do‘kon egasi bo‘lsangiz — qo‘llab-quvvatlash xizmatiga yozing:{' '}
+              <a
+                href="https://t.me/Jvhr_005"
+                target="_blank"
+                rel="noreferrer"
+                className="font-bold text-blue-700 underline"
+              >
+                Telegram (@Jvhr_005)
+              </a>{' '}
+              yoki{' '}
+              <a href="tel:+998871055905" className="font-bold text-blue-700 underline">
+                +998 87 105 59 05
+              </a>
+              .
+            </p>
           </div>
 
           <div className="text-center pt-1">

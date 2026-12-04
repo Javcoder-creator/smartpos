@@ -18,12 +18,15 @@ import {
   User as UserIcon,
   Eye,
   EyeOff,
+  Phone,
+  Send,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Feedback';
 import api from '@/lib/axios';
 import { useAuthStore } from '@/store/authStore';
@@ -177,23 +180,7 @@ export const SettingsPage: React.FC = () => {
     passwordMutation.mutate({ currentPassword, newPassword });
   };
 
-  // 3. Upgrade Plan Mutation
-  const upgradeMutation = useMutation({
-    mutationFn: async (planId: string) => {
-      const res = await api.post('/subscriptions/upgrade', {
-        planId,
-        billingCycle: 'monthly',
-      });
-      return res.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
-      toast.success('Tarif rejangiz muvaffaqiyatli yangilandi!');
-    },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || 'Tarifni yangilashda xatolik');
-    },
-  });
+  const [selectedPlanForUpgrade, setSelectedPlanForUpgrade] = useState<any>(null);
 
   // Save Store Settings Mutation (persists to PostgreSQL)
   const storeSettingsMutation = useMutation({
@@ -563,8 +550,7 @@ export const SettingsPage: React.FC = () => {
                       <Button
                         size="sm"
                         disabled={isCurrent}
-                        onClick={() => upgradeMutation.mutate(p.id)}
-                        isLoading={upgradeMutation.isPending}
+                        onClick={() => setSelectedPlanForUpgrade(p)}
                         className={`w-full text-xs font-bold ${
                           isCurrent
                             ? 'bg-gray-100 text-gray-400 hover:bg-gray-100'
@@ -705,6 +691,65 @@ export const SettingsPage: React.FC = () => {
           </Card>
         </div>
       )}
+
+      {/* Plan Upgrade / Activation Contact Modal */}
+      <Modal
+        isOpen={!!selectedPlanForUpgrade}
+        onClose={() => setSelectedPlanForUpgrade(null)}
+        title="Tarifni faollashtirish"
+        subtitle="To‘lov va tezkor faollashtirish bo‘yicha aloqa"
+        size="md"
+      >
+        {selectedPlanForUpgrade && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-gradient-to-r from-[#0F2442] to-emerald-700 text-white">
+              <p className="text-[11px] uppercase tracking-wider text-emerald-200 font-semibold">
+                Tanlangan tarif
+              </p>
+              <div className="flex items-baseline justify-between mt-1">
+                <h3 className="text-xl font-black">{selectedPlanForUpgrade.name}</h3>
+                <span className="text-lg font-extrabold">
+                  {Number(selectedPlanForUpgrade.monthlyPrice).toLocaleString()} UZS / oy
+                </span>
+              </div>
+              <p className="text-xs text-white/80 mt-1">
+                Do‘kon: <strong>{storeName || user?.businessName || 'Do‘koningiz'}</strong>
+              </p>
+            </div>
+
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Tarifni faollashtirish uchun quyidagi Telegram yoki telefon orqali administrator bilan bog‘laning. To‘lov tasdiqlangach, tarifingiz <strong>5 daqiqa ichida</strong> yoqib beriladi.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <a
+                href={`https://t.me/Jvhr_005?text=${encodeURIComponent(
+                  `Assalomu alaykum! DokonPro (${storeName || user?.businessName || 'Do‘kon'}) uchun ${selectedPlanForUpgrade.name} tarifini faollashtirmoqchiman.`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#229ED9] hover:bg-[#1b8cc2] text-white text-xs font-bold transition-colors"
+              >
+                <Send className="w-4 h-4" />
+                Telegram (@Jvhr_005)
+              </a>
+              <a
+                href="tel:+998871055905"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
+              >
+                <Phone className="w-4 h-4" />
+                +998 87 105 59 05
+              </a>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <Button variant="outline" size="sm" onClick={() => setSelectedPlanForUpgrade(null)}>
+                Yopish
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
