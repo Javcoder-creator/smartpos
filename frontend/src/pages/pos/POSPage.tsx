@@ -141,6 +141,8 @@ export const POSPage: React.FC = () => {
       if (result.synced > 0) {
         queryClient.invalidateQueries({ queryKey: ['current-shift'] });
         queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
+        queryClient.invalidateQueries({ queryKey: ['pos-products'] });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
         toast.success(`${result.synced} ta oflayn chek serverga muvaffaqiyatli sinxronlandi!`);
       } else if (!silent && result.failed > 0) {
         toast.error(`${result.failed} ta oflayn chekni yuborishda xatolik yuz berdi`);
@@ -509,6 +511,8 @@ export const POSPage: React.FC = () => {
       setIsReceiptModalOpen(true);
       queryClient.invalidateQueries({ queryKey: ['current-shift'] });
       queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
+      queryClient.invalidateQueries({ queryKey: ['pos-products'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
       toast.success('Sotuv muvaffaqiyatli amalga oshirildi!');
     },
     onError: async (err: any, payload: any) => {
@@ -887,7 +891,11 @@ export const POSPage: React.FC = () => {
                 {products.map((p) => {
                   const inCartItem = cart.find((it) => it.id === p.id);
                   const hasStockInfo = p.currentStock !== undefined && p.currentStock !== null;
-                  const stockNum = hasStockInfo ? Number(p.currentStock) : null;
+                  const rawStock = hasStockInfo ? Number(p.currentStock) : null;
+                  const stockNum =
+                    rawStock !== null
+                      ? Math.max(0, Math.round((rawStock - (inCartItem?.quantity || 0)) * 1000) / 1000)
+                      : null;
                   const minStock = Number(p.minStockQty) || 5;
                   const isOutOfStock = stockNum !== null && stockNum <= 0;
                   const isLowStock = stockNum !== null && stockNum > 0 && stockNum <= minStock;
