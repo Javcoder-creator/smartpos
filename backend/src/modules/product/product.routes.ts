@@ -22,6 +22,12 @@ router.get(
   ProductController.exportExcel
 );
 router.post(
+  '/import/preview',
+  requirePermission('products.create'),
+  upload.single('file'),
+  ProductController.previewImportExcel
+);
+router.post(
   '/import/excel',
   requirePermission('products.create'),
   upload.single('file'),

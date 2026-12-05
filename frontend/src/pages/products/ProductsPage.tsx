@@ -247,6 +247,13 @@ export const ProductsPage: React.FC = () => {
   const [adjustReason, setAdjustReason] = useState('');
   const [importFile, setImportFile] = useState<File | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [excelPreview, setExcelPreview] = useState<{
+    headers: string[];
+    totalRows: number;
+    sampleRow: Record<string, any>;
+  } | null>(null);
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
 
   // Form state
   const initialForm = {
@@ -458,15 +465,51 @@ export const ProductsPage: React.FC = () => {
     }
   };
 
-  // 7. Excel Import
+  // 7. Excel Import (with automatic column preview & custom mapping for ANY Excel structure)
+  const handleSelectImportFile = async (file: File | null) => {
+    setImportFile(file);
+    setExcelPreview(null);
+    setColumnMapping({});
+    if (!file) return;
+
+    const fd = new FormData();
+    fd.append('file', file);
+    setIsPreviewing(true);
+    try {
+      const res = await api.post('/products/import/preview', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const previewData = res.data?.data;
+      if (previewData) {
+        setExcelPreview({
+          headers: previewData.headers || [],
+          totalRows: previewData.totalRows || 0,
+          sampleRow: previewData.sampleRow || {},
+        });
+        setColumnMapping(previewData.suggestedMapping || {});
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Excel faylni o‘qishda xatolik');
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
   const handleImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importFile) {
       toast.error('Iltimos, Excel faylni tanlang');
       return;
     }
+    if (excelPreview && !columnMapping.name) {
+      toast.error('Iltimos, «Mahsulot nomi» ustunini tanlang');
+      return;
+    }
     const data = new FormData();
     data.append('file', importFile);
+    if (Object.keys(columnMapping).length > 0) {
+      data.append('mapping', JSON.stringify(columnMapping));
+    }
 
     setIsImporting(true);
     try {
@@ -478,6 +521,8 @@ export const ProductsPage: React.FC = () => {
       toast.success(`${res.data.data.importedCount} ta mahsulot muvaffaqiyatli import qilindi!`, { id: 'import' });
       setIsImportOpen(false);
       setImportFile(null);
+      setExcelPreview(null);
+      setColumnMapping({});
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['categories'] });
       queryClient.invalidateQueries({ queryKey: ['brands'] });
@@ -1196,24 +1241,78 @@ export const ProductsPage: React.FC = () => {
               accept=".xlsx, .xls"
               className="hidden"
               id="excel-file-input"
-              onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+              onChange={(e) => handleSelectImportFile(e.target.files?.[0] || null)}
             />
             <label
               htmlFor="excel-file-input"
               className="mt-4 inline-block px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-lg cursor-pointer transition-colors"
             >
-              Faylni tanlash
+              {isPreviewing ? 'Fayl o‘qilmoqda...' : 'Faylni tanlash'}
             </label>
           </div>
 
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
-            <p>
-              <strong>DokonPro va boshqa POS dasturlari Excel fayllarini to‘g‘ridan-to‘g‘ri qo‘llab-quvvatlaydi!</strong>
-            </p>
-            <p className="text-emerald-800/90">
-              O‘zbekcha, ruscha va inglizcha ustunlar (<code>Mahsulot nomi</code> / <code>Наименование</code>, <code>Shtrix-kod</code> / <code>Баркод</code>, <code>Miqdori</code> / <code>Количество</code>, <code>Xarid narxi</code>, <code>Sotish narxi</code>) avtomatik taniladi — toifa, brend, shtrix-kod va qoldiqlar o‘zi yaratiladi.
-            </p>
-          </div>
+          {excelPreview ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-emerald-900">
+                  Ustunlarni moslashtirish (Jami {excelPreview.totalRows} ta qator)
+                </span>
+                <span className="text-[10px] text-emerald-700">Avtomatik aniqlandi</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                {[
+                  { key: 'name', label: 'Mahsulot nomi *' },
+                  { key: 'sellingPrice', label: 'Sotish narxi' },
+                  { key: 'purchasePrice', label: 'Xarid narxi' },
+                  { key: 'initialStock', label: 'Qoldiq (Miqdori)' },
+                  { key: 'barcode', label: 'Shtrix-kod' },
+                  { key: 'sku', label: 'SKU (Artikul)' },
+                  { key: 'category', label: 'Kategoriya' },
+                  { key: 'brand', label: 'Brend' },
+                  { key: 'wholesalePrice', label: 'Ulgurji narx' },
+                  { key: 'unit', label: 'O‘lchov birligi' },
+                ].map((f) => {
+                  const selectedCol = columnMapping[f.key] || '';
+                  const sampleVal = selectedCol ? excelPreview.sampleRow?.[selectedCol] : '';
+                  return (
+                    <div key={f.key} className="bg-white rounded-lg p-2 border border-gray-200/80">
+                      <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                        {f.label}
+                      </label>
+                      <select
+                        value={selectedCol}
+                        onChange={(e) =>
+                          setColumnMapping((prev) => ({ ...prev, [f.key]: e.target.value }))
+                        }
+                        className="w-full text-[11px] bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 outline-none focus:border-emerald-500"
+                      >
+                        <option value="">— Tanlanmagan —</option>
+                        {excelPreview.headers.map((h) => (
+                          <option key={h} value={h}>
+                            {h}
+                          </option>
+                        ))}
+                      </select>
+                      {sampleVal !== '' && sampleVal !== undefined && (
+                        <p className="text-[10px] text-gray-400 truncate mt-1">
+                          Namuna: <span className="text-gray-600">{String(sampleVal)}</span>
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
+              <p>
+                <strong>Har qanday Excel jadval tuzilishini qo‘llab-quvvatlaydi!</strong>
+              </p>
+              <p className="text-emerald-800/90">
+                Faylni tanlashingiz bilan ustun nomlari avtomatik o‘qiladi — agar boshqacha nomlangan bo‘lsa, shu yerning o‘zida moslab qo‘yasiz.
+              </p>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2.5 pt-2">
             <Button variant="secondary" size="md" type="button" onClick={() => setIsImportOpen(false)}>

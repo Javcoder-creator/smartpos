@@ -423,7 +423,34 @@ export class ProductService {
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   }
 
-  static async importFromExcel(businessId: string, fileBuffer: Buffer, userId?: string) {
+  private static readonly EXCEL_FIELD_CANDIDATES: Record<string, string[]> = {
+    name: ['Наименование', 'Mahsulot nomi', 'Nomi', 'Name', 'Товар', 'Tovar'],
+    purchasePrice: ['Цена поставки', 'Цена поступления', 'Цена прихода', 'Закупочная цена', 'Xarid narxi (UZS)', 'Xarid narxi', 'Kelish narxi', 'Cost'],
+    sellingPrice: ['Цена продажи', 'Розничная цена', 'Sotish narxi (UZS)', 'Sotish narxi', 'Narxi', 'Price'],
+    wholesalePrice: ['Скидочная цена', 'Оптовая цена', 'Ulgurji narxi (UZS)', 'Ulgurji narxi', 'Optom'],
+    initialStock: ['Количество', 'Остаток', 'Boshlang‘ich qoldiq', 'Qoldiq', 'Miqdori', 'Soni', 'Quantity'],
+    barcode: ['Баркод', 'Штрих-код', 'Штрихкод', 'Shtrix-kod', 'Barcode'],
+    sku: ['Артикул', 'SKU', 'Artikul'],
+    category: ['Категория', 'Kategoriya', 'Toifa', 'Category'],
+    brand: ['Бренд', 'Brend', 'Brand'],
+    unit: ['Единица измерения', 'O‘lchov birligi', 'Birligi', 'Unit'],
+  };
+
+  private static detectHeaderForField(headers: string[], candidates: string[]): string {
+    for (const c of candidates) {
+      const target = c.toLowerCase();
+      const exact = headers.find((h) => h.trim().toLowerCase() === target);
+      if (exact) return exact;
+    }
+    for (const c of candidates) {
+      const target = c.toLowerCase();
+      const prefix = headers.find((h) => h.trim().toLowerCase().startsWith(target));
+      if (prefix) return prefix;
+    }
+    return '';
+  }
+
+  static previewExcelImport(fileBuffer: Buffer) {
     const workbook = XLSX.read(fileBuffer, { type: 'buffer', raw: false });
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];
@@ -433,8 +460,43 @@ export class ProductService {
       throw new AppError('Excel fayl bo‘sh', 400);
     }
 
-    // Helper: pick value by any matching column name (case-insensitive, trimmed)
-    const pick = (row: Record<string, any>, candidates: string[]): any => {
+    const headers = Object.keys(rawRows[0] || {}).filter((h) => h && !h.startsWith('__EMPTY'));
+    const suggestedMapping: Record<string, string> = {};
+    for (const [field, candidates] of Object.entries(this.EXCEL_FIELD_CANDIDATES)) {
+      suggestedMapping[field] = this.detectHeaderForField(headers, candidates);
+    }
+
+    return {
+      headers,
+      totalRows: rawRows.length,
+      sampleRow: rawRows[0] || {},
+      suggestedMapping,
+    };
+  }
+
+  static async importFromExcel(
+    businessId: string,
+    fileBuffer: Buffer,
+    userId?: string,
+    customMapping?: Record<string, string>
+  ) {
+    const workbook = XLSX.read(fileBuffer, { type: 'buffer', raw: false });
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+    if (rawRows.length === 0) {
+      throw new AppError('Excel fayl bo‘sh', 400);
+    }
+
+    // Helper: pick value using explicit user mapping first, then auto-detected candidate names
+    const pickField = (row: Record<string, any>, fieldKey: string): any => {
+      const mappedCol = customMapping?.[fieldKey];
+      if (mappedCol) {
+        const v = row[mappedCol];
+        return v !== undefined && String(v).trim() !== '' ? v : undefined;
+      }
+      const candidates = this.EXCEL_FIELD_CANDIDATES[fieldKey] || [];
       const keys = Object.keys(row);
       for (const c of candidates) {
         const target = c.toLowerCase();
@@ -443,7 +505,6 @@ export class ProductService {
           return row[foundKey];
         }
       }
-      // Partial prefix match fallback (for truncated headers)
       for (const c of candidates) {
         const target = c.toLowerCase();
         const foundKey = keys.find((k) => k.trim().toLowerCase().startsWith(target));
@@ -516,28 +577,22 @@ export class ProductService {
 
     for (let i = 0; i < rawRows.length; i++) {
       const row = rawRows[i];
-      const name = pick(row, ['Наименование', 'Mahsulot nomi', 'Nomi', 'Name', 'Товар']);
+      const name = pickField(row, 'name');
       if (!name || !String(name).trim()) continue;
 
-      const sellingPrice = parseNum(
-        pick(row, ['Цена продажи', 'Розничная цена', 'Sotish narxi (UZS)', 'Sotish narxi', 'Price'])
-      );
-      const purchasePrice = parseNum(
-        pick(row, ['Цена поставки', 'Цена поступления', 'Цена прихода', 'Закупочная цена', 'Xarid narxi (UZS)', 'Xarid narxi', 'Cost'])
-      );
-      const wholesaleRaw = pick(row, ['Скидочная цена', 'Оптовая цена', 'Ulgurji narxi (UZS)', 'Ulgurji narxi']);
+      const sellingPrice = parseNum(pickField(row, 'sellingPrice'));
+      const purchasePrice = parseNum(pickField(row, 'purchasePrice'));
+      const wholesaleRaw = pickField(row, 'wholesalePrice');
       const wholesalePrice = wholesaleRaw !== undefined ? parseNum(wholesaleRaw) : undefined;
 
-      const initialStock = parseNum(
-        pick(row, ['Количество', 'Остаток', 'Boshlang‘ich qoldiq', 'Qoldiq', 'Miqdori', 'Quantity'])
-      );
-      const unit = normalizeUnit(pick(row, ['Единица измерения', 'O‘lchov birligi', 'Birligi', 'Unit']));
+      const initialStock = parseNum(pickField(row, 'initialStock'));
+      const unit = normalizeUnit(pickField(row, 'unit'));
 
-      const rawBarcode = pick(row, ['Баркод', 'Штрих-код', 'Штрихкод', 'Shtrix-kod', 'Barcode']);
+      const rawBarcode = pickField(row, 'barcode');
       const cleanBarcode =
         rawBarcode !== undefined ? String(rawBarcode).trim().replace(/\.0+$/, '') : undefined;
 
-      const rawSku = pick(row, ['Артикул', 'SKU', 'Artikul']);
+      const rawSku = pickField(row, 'sku');
       let sku = rawSku !== undefined ? String(rawSku).trim() : '';
       if (!sku) {
         sku = `DP-${uuidv4().slice(0, 8).toUpperCase()}`;
@@ -549,7 +604,7 @@ export class ProductService {
       }
       usedSkus.add(sku);
 
-      const rawCategory = pick(row, ['Категория', 'Kategoriya', 'Category']);
+      const rawCategory = pickField(row, 'category');
       const categoryName = rawCategory
         ? String(rawCategory)
             .split('>')
@@ -558,7 +613,7 @@ export class ProductService {
             .pop()
         : undefined;
 
-      const rawBrand = pick(row, ['Бренд', 'Brend', 'Brand']);
+      const rawBrand = pickField(row, 'brand');
       const brandName = rawBrand ? String(rawBrand).trim() : undefined;
 
       parsedItems.push({
