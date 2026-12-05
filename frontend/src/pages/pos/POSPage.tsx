@@ -69,6 +69,7 @@ export const POSPage: React.FC = () => {
   // Search & Scanner
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [onlyInStock, setOnlyInStock] = useState<boolean>(true);
   const [mobilePosTab, setMobilePosTab] = useState<'catalog' | 'cart'>('catalog');
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
@@ -76,7 +77,8 @@ export const POSPage: React.FC = () => {
   // Cart State
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerType | null>(null);
-  const [globalDiscount, setGlobalDiscount] = useState<string>('0');
+  const [globalDiscount, setGlobalDiscount] = useState<string>('');
+  const [discountMode, setDiscountMode] = useState<'percent' | 'amount'>('percent');
   const [orderNotes, setOrderNotes] = useState('');
 
   // Modals State
@@ -319,8 +321,17 @@ export const POSPage: React.FC = () => {
     (acc, item) => acc + item.quantity * item.sellingPrice - item.discountAmount,
     0
   );
-  const discount = Number(globalDiscount) || 0;
+  const rawDiscountNum = Math.max(0, Number(globalDiscount) || 0);
+  const discount =
+    discountMode === 'percent'
+      ? Math.min(subtotal, Math.round((subtotal * Math.min(100, rawDiscountNum)) / 100))
+      : Math.min(subtotal, rawDiscountNum);
+  const effectiveDiscountPct = subtotal > 0 ? Math.round((discount / subtotal) * 1000) / 10 : 0;
   const grandTotal = Math.max(0, subtotal - discount);
+  const quickDiscountPresets = user?.role === 'cashier' ? [5, 10, 15, 20] : [5, 10, 15, 30];
+  const visibleProducts = onlyInStock
+    ? products.filter((p) => p.currentStock === undefined || p.currentStock === null || Number(p.currentStock) > 0)
+    : products;
 
   // Add product to cart (with instant stock guard)
   const addToCart = (product: any) => {
@@ -396,7 +407,7 @@ export const POSPage: React.FC = () => {
   const clearCart = () => {
     setCart([]);
     setSelectedCustomer(null);
-    setGlobalDiscount('0');
+    setGlobalDiscount('');
     setOrderNotes('');
     barcodeInputRef.current?.focus();
   };
@@ -871,8 +882,20 @@ export const POSPage: React.FC = () => {
             </div>
           </form>
 
-          {/* Category Filter Pills */}
+          {/* Category Filter Pills + In-Stock Toggle */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 shrink-0 scrollbar-none">
+            <button
+              type="button"
+              onClick={() => setOnlyInStock((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                onlyInStock
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                  : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'
+              }`}
+              title="Tugagan (0 qoldiqli) tovarlarni yashirish / ko‘rsatish"
+            >
+              {onlyInStock ? '✓ Faqat borlar' : 'Tugaganlar bilan'}
+            </button>
             <button
               onClick={() => setSelectedCategoryId('all')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${
@@ -906,7 +929,7 @@ export const POSPage: React.FC = () => {
                   <Skeleton key={n} className="h-28 rounded-xl" />
                 ))}
               </div>
-            ) : products.length === 0 ? (
+            ) : visibleProducts.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-8">
                 <Search className="w-10 h-10 text-gray-300 mb-2" />
                 <p className="text-sm font-semibold text-gray-600">Mahsulot topilmadi</p>
@@ -914,7 +937,7 @@ export const POSPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 p-1">
-                {products.map((p) => {
+                {visibleProducts.map((p) => {
                   const inCartItem = cart.find((it) => it.id === p.id);
                   const hasStockInfo = p.currentStock !== undefined && p.currentStock !== null;
                   const rawStock = hasStockInfo ? Number(p.currentStock) : null;
@@ -1129,25 +1152,110 @@ export const POSPage: React.FC = () => {
           </div>
 
           {/* Cart Financial Summary & Payment Action */}
-          <div className="border-t border-gray-100 pt-2.5 mt-2 space-y-2 shrink-0">
-            <div className="space-y-1 text-xs text-gray-600">
+          <div className="border-t border-gray-100 pt-2.5 mt-2 space-y-2.5 shrink-0">
+            {/* Sleek Discount Panel (% / UZS + Quick Chips) */}
+            <div className="bg-gray-50/80 border border-gray-200/80 rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-gray-700">Chegirma</span>
+                {discount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGlobalDiscount('')}
+                    className="text-[11px] font-semibold text-rose-500 hover:text-rose-600 cursor-pointer"
+                  >
+                    Tozalash
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  max={discountMode === 'percent' ? 100 : undefined}
+                  step="any"
+                  placeholder={discountMode === 'percent' ? 'Foizni kiriting...' : 'Summani kiriting...'}
+                  value={globalDiscount}
+                  onChange={(e) => setGlobalDiscount(e.target.value)}
+                  className="flex-1 min-w-0 h-8 px-2.5 text-xs font-semibold text-gray-900 bg-white border border-gray-200 rounded-lg outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                />
+                <div className="flex items-center bg-gray-200/70 p-0.5 rounded-lg shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscountMode('percent');
+                      setGlobalDiscount('');
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                      discountMode === 'percent'
+                        ? 'bg-[#1e3a5f] text-white shadow-2xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    %
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscountMode('amount');
+                      setGlobalDiscount('');
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                      discountMode === 'amount'
+                        ? 'bg-[#1e3a5f] text-white shadow-2xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    UZS
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {quickDiscountPresets.map((pct) => {
+                  const isActive = discountMode === 'percent' && Number(globalDiscount) === pct;
+                  return (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => {
+                        if (isActive) {
+                          setGlobalDiscount('');
+                        } else {
+                          setDiscountMode('percent');
+                          setGlobalDiscount(String(pct));
+                        }
+                      }}
+                      className={`py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'bg-white border border-gray-200 text-gray-700 hover:border-emerald-400 hover:text-emerald-700'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  );
+                })}
+              </div>
+
+              {user?.role === 'cashier' && effectiveDiscountPct > 20 && (
+                <p className="text-[10px] font-semibold text-rose-600">
+                  ⚠️ Kassir maksimal 20% gacha chegirma bera oladi
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1 text-xs text-gray-600 px-0.5">
               <div className="flex justify-between">
                 <span>Oraliq summa:</span>
                 <span className="font-semibold text-gray-900">{subtotal.toLocaleString()} UZS</span>
               </div>
-
-              <div className="flex items-center justify-between">
-                <span>Chegirma:</span>
-                <div className="w-28">
-                  <Input
-                    type="number"
-                    min="0"
-                    value={globalDiscount}
-                    onChange={(e) => setGlobalDiscount(e.target.value)}
-                    className="h-7 text-xs text-right"
-                  />
+              {discount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Chegirma ({effectiveDiscountPct}%):</span>
+                  <span>-{discount.toLocaleString()} UZS</span>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Big Grand Total Display */}
