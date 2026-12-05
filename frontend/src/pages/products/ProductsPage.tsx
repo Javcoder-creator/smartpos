@@ -1198,8 +1198,13 @@ export const ProductsPage: React.FC = () => {
             </label>
           </div>
 
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-800">
-            <strong>Eslatma:</strong> Jadval ustunlari: <code>Mahsulot nomi</code>, <code>Sotish narxi</code>, <code>Xarid narxi</code>, <code>Miqdori</code>, <code>Shtrix-kod</code> bo‘lishi tavsiya etiladi.
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
+            <p>
+              <strong>DokonPro va BILLZ Excel fayllarini to‘g‘ridan-to‘g‘ri qo‘llab-quvvatlaydi!</strong>
+            </p>
+            <p className="text-emerald-800/90">
+              BILLZ’dan eksport qilingan faylni (<code>Наименование</code>, <code>Артикул</code>, <code>Баркод</code>, <code>Категория</code>, <code>Количество</code>, <code>Цена поставки</code>, <code>Цена продажи</code>) o‘zgartirmasdan yuklashingiz mumkin — toifa, brend, shtrix-kod va qoldiqlar avtomatik yaratiladi.
+            </p>
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">

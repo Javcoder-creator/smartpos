@@ -214,13 +214,13 @@ export class ProductService {
         throw new AppError(`Ushbu SKU (${sku}) allaqachon mavjud`, 400);
       }
 
-      // 2. Slug generation
+      // 2. Slug generation (collision-free even during fast bulk Excel imports)
       let baseSlug = data.name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
       if (!baseSlug) baseSlug = 'product';
-      const slug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
+      const slug = `${baseSlug}-${uuidv4().slice(0, 6)}`;
 
       // 3. Create Product
       const product = await Product.create(
@@ -424,13 +424,67 @@ export class ProductService {
   }
 
   static async importFromExcel(businessId: string, fileBuffer: Buffer, userId?: string) {
-    const workbook = XLSX.read(fileBuffer, { type: 'buffer' });
+    const workbook = XLSX.read(fileBuffer, { type: 'buffer', raw: false });
     const sheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[sheetName];
-    const rawRows: any[] = XLSX.utils.sheet_to_json(sheet);
+    const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '' });
 
     if (rawRows.length === 0) {
       throw new AppError('Excel fayl bo‘sh', 400);
+    }
+
+    // Helper: pick value by any matching column name (case-insensitive, trimmed)
+    const pick = (row: Record<string, any>, candidates: string[]): any => {
+      const keys = Object.keys(row);
+      for (const c of candidates) {
+        const target = c.toLowerCase();
+        const foundKey = keys.find((k) => k.trim().toLowerCase() === target);
+        if (foundKey !== undefined && String(row[foundKey]).trim() !== '') {
+          return row[foundKey];
+        }
+      }
+      // Partial prefix match fallback (for truncated headers)
+      for (const c of candidates) {
+        const target = c.toLowerCase();
+        const foundKey = keys.find((k) => k.trim().toLowerCase().startsWith(target));
+        if (foundKey !== undefined && String(row[foundKey]).trim() !== '') {
+          return row[foundKey];
+        }
+      }
+      return undefined;
+    };
+
+    const parseNum = (val: any): number => {
+      if (val === undefined || val === null || val === '') return 0;
+      const cleaned = String(val).replace(/\s+/g, '').replace(/,/g, '.');
+      const n = Number(cleaned);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const normalizeUnit = (val: any): string => {
+      const u = String(val || '').trim().toLowerCase();
+      if (!u || u.includes('штук') || u === 'шт' || u === 'шт.' || u === 'pcs' || u === 'dona') return 'dona';
+      if (u.includes('килог') || u === 'кг' || u === 'kg') return 'kg';
+      if (u.includes('литр') || u === 'л' || u === 'l' || u === 'litr') return 'litr';
+      if (u.includes('метр') || u === 'м' || u === 'm' || u === 'metr') return 'metr';
+      if (u.includes('упаков') || u.includes('короб') || u.includes('блок') || u === 'quti') return 'quti';
+      return 'dona';
+    };
+
+    // Preload existing categories & brands so BILLZ categories/brands auto-link or auto-create fast
+    const [existingCategories, existingBrands] = await Promise.all([
+      Category.findAll({ where: { businessId }, attributes: ['id', 'name'] }),
+      Brand.findAll({ where: { businessId }, attributes: ['id', 'name'] }),
+    ]);
+
+    const categoryMap = new Map<string, string>();
+    for (const c of existingCategories) {
+      categoryMap.set(c.name.trim().toLowerCase(), c.id);
+    }
+
+    const brandMap = new Map<string, string>();
+    for (const b of existingBrands) {
+      brandMap.set(b.name.trim().toLowerCase(), b.id);
     }
 
     let importedCount = 0;
@@ -438,23 +492,100 @@ export class ProductService {
 
     for (let i = 0; i < rawRows.length; i++) {
       const row = rawRows[i];
-      const name = row['Mahsulot nomi'] || row['Nomi'] || row['Name'] || row['name'];
+      const name = pick(row, ['Наименование', 'Mahsulot nomi', 'Nomi', 'Name', 'Товар']);
       if (!name) continue;
 
       try {
-        const sellingPrice = Number(row['Sotish narxi (UZS)'] || row['Sotish narxi'] || row['Price'] || 0);
-        const purchasePrice = Number(row['Xarid narxi (UZS)'] || row['Xarid narxi'] || row['Cost'] || 0);
-        const initialStock = Number(row['Boshlang‘ich qoldiq'] || row['Qoldiq'] || row['Miqdori'] || row['Quantity'] || 0);
-        const unit = row['O‘lchov birligi'] || row['Birligi'] || 'dona';
-        const barcode = row['Shtrix-kod'] || row['Barcode'] ? String(row['Shtrix-kod'] || row['Barcode']).trim() : undefined;
-        const sku = row['SKU'] ? String(row['SKU']).trim() : undefined;
+        const sellingPrice = parseNum(
+          pick(row, ['Цена продажи', 'Розничная цена', 'Sotish narxi (UZS)', 'Sotish narxi', 'Price'])
+        );
+        const purchasePrice = parseNum(
+          pick(row, ['Цена поставки', 'Цена поступления', 'Цена прихода', 'Закупочная цена', 'Xarid narxi (UZS)', 'Xarid narxi', 'Cost'])
+        );
+        const wholesaleRaw = pick(row, ['Скидочная цена', 'Оптовая цена', 'Ulgurji narxi (UZS)', 'Ulgurji narxi']);
+        const wholesalePrice = wholesaleRaw !== undefined ? parseNum(wholesaleRaw) : undefined;
+
+        const initialStock = parseNum(
+          pick(row, ['Количество', 'Остаток', 'Boshlang‘ich qoldiq', 'Qoldiq', 'Miqdori', 'Quantity'])
+        );
+        const unit = normalizeUnit(pick(row, ['Единица измерения', 'O‘lchov birligi', 'Birligi', 'Unit']));
+
+        const rawBarcode = pick(row, ['Баркод', 'Штрих-код', 'Штрихкод', 'Shtrix-kod', 'Barcode']);
+        const barcode = rawBarcode !== undefined ? String(rawBarcode).trim().replace(/\.0+$/, '') : undefined;
+
+        const rawSku = pick(row, ['Артикул', 'SKU', 'Artikul']);
+        let sku = rawSku !== undefined ? String(rawSku).trim() : undefined;
+
+        // Avoid duplicate SKU failure on repeated BILLZ SKUs by appending a short unique suffix
+        if (sku) {
+          const skuExists = await Product.findOne({ where: { businessId, sku }, attributes: ['id'] });
+          if (skuExists) {
+            sku = `${sku}-${i + 1}`;
+          }
+        }
+
+        // Auto-resolve or auto-create Category (supports BILLZ "Parent > Child" format)
+        let categoryId: string | undefined;
+        const rawCategory = pick(row, ['Категория', 'Kategoriya', 'Category']);
+        if (rawCategory) {
+          const cleanCatName = String(rawCategory)
+            .split('>')
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .pop();
+          if (cleanCatName && cleanCatName.toLowerCase() !== 'kategoriyasiz') {
+            const catKey = cleanCatName.toLowerCase();
+            if (categoryMap.has(catKey)) {
+              categoryId = categoryMap.get(catKey);
+            } else {
+              const catSlugBase = cleanCatName
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/(^-|-$)/g, '') || 'cat';
+              const createdCat = await Category.create({
+                id: uuidv4(),
+                businessId,
+                name: cleanCatName,
+                slug: `${catSlugBase}-${uuidv4().slice(0, 6)}`,
+                isActive: true,
+              });
+              categoryMap.set(catKey, createdCat.id);
+              categoryId = createdCat.id;
+            }
+          }
+        }
+
+        // Auto-resolve or auto-create Brand
+        let brandId: string | undefined;
+        const rawBrand = pick(row, ['Бренд', 'Brend', 'Brand']);
+        if (rawBrand) {
+          const cleanBrandName = String(rawBrand).trim();
+          if (cleanBrandName) {
+            const brandKey = cleanBrandName.toLowerCase();
+            if (brandMap.has(brandKey)) {
+              brandId = brandMap.get(brandKey);
+            } else {
+              const createdBrand = await Brand.create({
+                id: uuidv4(),
+                businessId,
+                name: cleanBrandName,
+                isActive: true,
+              });
+              brandMap.set(brandKey, createdBrand.id);
+              brandId = createdBrand.id;
+            }
+          }
+        }
 
         await this.create(
           businessId,
           {
             name: String(name).trim(),
+            categoryId,
+            brandId,
             sellingPrice,
             purchasePrice,
+            wholesalePrice: wholesalePrice && wholesalePrice > 0 ? wholesalePrice : undefined,
             initialStock: initialStock > 0 ? initialStock : undefined,
             unit,
             barcode,
