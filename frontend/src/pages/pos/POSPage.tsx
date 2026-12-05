@@ -329,9 +329,10 @@ export const POSPage: React.FC = () => {
   const effectiveDiscountPct = subtotal > 0 ? Math.round((discount / subtotal) * 1000) / 10 : 0;
   const grandTotal = Math.max(0, subtotal - discount);
   const quickDiscountPresets = user?.role === 'cashier' ? [5, 10, 15, 20] : [5, 10, 15, 30];
-  const visibleProducts = onlyInStock
-    ? products.filter((p) => p.currentStock === undefined || p.currentStock === null || Number(p.currentStock) > 0)
-    : products;
+  const visibleProducts =
+    onlyInStock && !searchQuery.trim()
+      ? products.filter((p) => p.currentStock === undefined || p.currentStock === null || Number(p.currentStock) > 0)
+      : products;
 
   // Add product to cart (with instant stock guard)
   const addToCart = (product: any) => {
