@@ -15,6 +15,8 @@ import {
   Store,
   DollarSign,
   Printer,
+  Upload,
+  FileSpreadsheet,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { QRCodeSVG } from 'qrcode.react';
@@ -40,6 +42,10 @@ export const SalesPage: React.FC = () => {
   // Modals
   const [selectedSaleForView, setSelectedSaleForView] = useState<any>(null);
   const [selectedSaleForReturn, setSelectedSaleForReturn] = useState<any>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const canImportSales = ['business_owner', 'administrator'].includes(user?.role || '');
 
   // Return Form State
   const [returnItems, setReturnItems] = useState<Record<string, number>>({});
@@ -143,6 +149,41 @@ export const SalesPage: React.FC = () => {
     }
   };
 
+  const handleImportSales = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importFile) {
+      toast.error('Iltimos, Excel faylni tanlang');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', importFile);
+
+    setIsImporting(true);
+    try {
+      toast.loading('Sotuvlar tarixi import qilinmoqda...', { id: 'sales-import' });
+      const res = await api.post('/sales/import/excel', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 120000,
+      });
+      const count = res.data?.data?.importedSales || 0;
+      toast.success(
+        count > 0
+          ? `${count} ta chek muvaffaqiyatli import qilindi!`
+          : 'Barcha cheklar avval import qilingan (takroriy qo‘shilmadi)',
+        { id: 'sales-import' }
+      );
+      setIsImportOpen(false);
+      setImportFile(null);
+      queryClient.invalidateQueries({ queryKey: ['sales-history'] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Importda xatolik yuz berdi', {
+        id: 'sales-import',
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -153,6 +194,16 @@ export const SalesPage: React.FC = () => {
             Barcha kassa cheklari, to‘lovlar va tovarlarni qaytarish (vozvrat) boshqaruvi
           </p>
         </div>
+        {canImportSales && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsImportOpen(true)}
+            leftIcon={<Upload className="w-4 h-4" />}
+          >
+            Excel Import (BILLZ)
+          </Button>
+        )}
       </div>
 
       {/* Main Table Card */}
@@ -537,6 +588,68 @@ export const SalesPage: React.FC = () => {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Modal 3: Historical Sales Excel Import */}
+      <Modal
+        isOpen={isImportOpen}
+        onClose={() => !isImporting && setIsImportOpen(false)}
+        title="Sotuvlar tarixini Excel orqali import qilish"
+        subtitle="BILLZ yoki DokonPro sotuvlar tarixi (.xlsx / .xls)"
+        size="md"
+      >
+        <form onSubmit={handleImportSales} className="space-y-4">
+          <div className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center hover:border-emerald-400 transition-colors">
+            <FileSpreadsheet className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
+            <p className="text-xs font-semibold text-gray-700">
+              {importFile ? importFile.name : 'Sotuvlar Excel faylini tanlang'}
+            </p>
+            <p className="text-[11px] text-gray-400 mt-1">.xlsx, .xls fayllar qabul qilinadi</p>
+            <input
+              type="file"
+              accept=".xlsx, .xls"
+              className="hidden"
+              id="sales-excel-input"
+              onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+            />
+            <label
+              htmlFor="sales-excel-input"
+              className="mt-3 inline-block px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+            >
+              Faylni tanlash
+            </label>
+          </div>
+
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
+            <p>
+              <strong>BILLZ «Barcha sotuvlar» Excel faylini to‘g‘ridan-to‘g‘ri qo‘llab-quvvatlaydi!</strong>
+            </p>
+            <p className="text-emerald-800/90">
+              Cheklar o‘zining eski sanasi va summasi bilan tushadi, <strong>ombor qoldig‘idan qayta ayirilmaydi</strong> va bir xil chek raqami ikki marta qo‘shilmaydi.
+            </p>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={isImporting}
+              onClick={() => setIsImportOpen(false)}
+            >
+              Bekor qilish
+            </Button>
+            <Button
+              variant="accent"
+              size="sm"
+              type="submit"
+              disabled={!importFile || isImporting}
+              isLoading={isImporting}
+            >
+              Import qilish
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

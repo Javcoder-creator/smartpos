@@ -1,11 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Op } from 'sequelize';
+import * as XLSX from 'xlsx';
 import {
   sequelize,
   Sale,
   SaleItem,
   Payment,
   Product,
+  Barcode,
   Warehouse,
   Branch,
   Business,
@@ -968,5 +970,266 @@ export class SaleService {
         amount: Number(p.amount || 0),
       })),
     };
+  }
+
+  /**
+   * Bulk-import historical sales from BILLZ / DokonPro Excel (.xlsx) WITHOUT deducting current stock
+   */
+  static async importFromExcel(businessId: string, userId: string, fileBuffer: Buffer) {
+    const workbook = XLSX.read(fileBuffer, { type: 'buffer', raw: false });
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+    if (rawRows.length === 0) {
+      throw new AppError('Excel fayl bo‘sh', 400);
+    }
+
+    const pick = (row: Record<string, any>, candidates: string[]): any => {
+      const keys = Object.keys(row);
+      for (const c of candidates) {
+        const target = c.toLowerCase();
+        const foundKey = keys.find((k) => k.trim().toLowerCase() === target);
+        if (foundKey !== undefined && String(row[foundKey]).trim() !== '') {
+          return row[foundKey];
+        }
+      }
+      for (const c of candidates) {
+        const target = c.toLowerCase();
+        const foundKey = keys.find((k) => k.trim().toLowerCase().startsWith(target));
+        if (foundKey !== undefined && String(row[foundKey]).trim() !== '') {
+          return row[foundKey];
+        }
+      }
+      return undefined;
+    };
+
+    const parseNum = (val: any): number => {
+      if (val === undefined || val === null || val === '') return 0;
+      const cleaned = String(val).replace(/\s+/g, '').replace(/,/g, '.');
+      const n = Number(cleaned);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const parseDate = (val: any): Date => {
+      if (!val) return new Date();
+      const str = String(val).trim();
+      // Supports "2026-12-05 14:48:19" or "05.12.2026 14:48:19"
+      const dotMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+      if (dotMatch) {
+        const [, dd, mm, yyyy, hh = '12', min = '00', ss = '00'] = dotMatch;
+        const d = new Date(`${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}`);
+        if (!Number.isNaN(d.getTime())) return d;
+      }
+      const d = new Date(str.replace(' ', 'T'));
+      return Number.isNaN(d.getTime()) ? new Date() : d;
+    };
+
+    // Preload branch, products, barcodes, existing saleNumbers in parallel
+    const [defaultBranch, products, barcodes, existingSales] = await Promise.all([
+      Branch.findOne({ where: { businessId, isActive: true }, order: [['createdAt', 'ASC']] }),
+      Product.findAll({
+        where: { businessId },
+        attributes: ['id', 'name', 'sku', 'purchasePrice', 'sellingPrice', 'unit'],
+        raw: true,
+      }),
+      Barcode.findAll({ where: { businessId }, attributes: ['productId', 'barcode'], raw: true }),
+      Sale.findAll({ where: { businessId }, attributes: ['saleNumber'], raw: true }),
+    ]);
+
+    if (!defaultBranch) {
+      throw new AppError('Faol filial topilmadi', 400);
+    }
+
+    const existingSaleNumbers = new Set<string>(
+      (existingSales as any[]).map((s) => String(s.saleNumber || '').trim())
+    );
+
+    const productById = new Map<string, any>();
+    const productBySku = new Map<string, any>();
+    const productByName = new Map<string, any>();
+    for (const p of products as any[]) {
+      productById.set(p.id, p);
+      if (p.sku) productBySku.set(String(p.sku).trim().toLowerCase(), p);
+      if (p.name) productByName.set(String(p.name).trim().toLowerCase(), p);
+    }
+
+    const productByBarcode = new Map<string, any>();
+    for (const bc of barcodes as any[]) {
+      const prod = productById.get(bc.productId);
+      if (prod && bc.barcode) {
+        productByBarcode.set(String(bc.barcode).trim(), prod);
+      }
+    }
+
+    // Group Excel rows by transaction ID (ID транзакции / Chek raqami)
+    const groups = new Map<
+      string,
+      {
+        saleNumber: string;
+        date: Date;
+        cashierName?: string;
+        notes?: string;
+        isReturned: boolean;
+        rows: any[];
+      }
+    >();
+
+    for (let i = 0; i < rawRows.length; i++) {
+      const row = rawRows[i];
+      const rawTxId = pick(row, ['ID транзакции', 'Chek raqami', 'Sale Number', 'ID']);
+      const prodName = pick(row, ['Наименование', 'Mahsulot nomi', 'Nomi', 'Name']);
+      if (!rawTxId && !prodName) continue;
+
+      const saleNumber = rawTxId
+        ? `BLZ-${String(rawTxId).trim().replace(/^#/, '')}`
+        : `IMP-${Date.now().toString().slice(-6)}-${i + 1}`;
+
+      if (existingSaleNumbers.has(saleNumber)) continue;
+
+      if (!groups.has(saleNumber)) {
+        const txType = String(pick(row, ['Тип транзакции', 'Turi', 'Type']) || 'SALE').toUpperCase();
+        const cashierName = pick(row, ['ФИО кассира', 'Kassir', 'Cashier']);
+        const comment = pick(row, ['Комментарий', 'Izoh', 'Notes']);
+        groups.set(saleNumber, {
+          saleNumber,
+          date: parseDate(pick(row, ['Дата', 'Sana', 'Date'])),
+          cashierName: cashierName ? String(cashierName).trim() : undefined,
+          notes: comment ? String(comment).trim() : undefined,
+          isReturned: txType.includes('RETURN') || txType.includes('ВОЗВРАТ'),
+          rows: [],
+        });
+      }
+      groups.get(saleNumber)!.rows.push(row);
+    }
+
+    if (groups.size === 0) {
+      return {
+        importedSales: 0,
+        importedItems: 0,
+        skippedDuplicates: rawRows.length,
+      };
+    }
+
+    const transaction = await sequelize.transaction();
+    try {
+      const salesToCreate: any[] = [];
+      const itemsToCreate: any[] = [];
+      const paymentsToCreate: any[] = [];
+
+      for (const grp of groups.values()) {
+        const saleId = uuidv4();
+        let subtotal = 0;
+        let totalNet = 0;
+        let saleItemsCount = 0;
+
+        for (const row of grp.rows) {
+          const barcodeVal = pick(row, ['Баркод', 'Штрих-код', 'Shtrix-kod', 'Barcode']);
+          const skuVal = pick(row, ['Артикул', 'SKU', 'Artikul']);
+          const nameVal = pick(row, ['Наименование', 'Mahsulot nomi', 'Nomi', 'Name']);
+
+          const cleanBc = barcodeVal ? String(barcodeVal).trim().replace(/\.0+$/, '') : '';
+          const cleanSku = skuVal ? String(skuVal).trim().toLowerCase() : '';
+          const cleanName = nameVal ? String(nameVal).trim().toLowerCase() : '';
+
+          const matchedProduct =
+            (cleanBc && productByBarcode.get(cleanBc)) ||
+            (cleanSku && productBySku.get(cleanSku)) ||
+            (cleanName && productByName.get(cleanName));
+
+          const qty = Math.max(
+            0.001,
+            parseNum(pick(row, ['Кол-во продаж', 'Кол-во пр', 'Количество', 'Miqdor', 'Quantity'])) || 1
+          );
+          const grossLine = parseNum(pick(row, ['Выручка', 'Oraliq summa', 'Subtotal']));
+          const netLineRaw = pick(row, ['Чистая выручка', 'Чистая вы', 'Jami', 'Total']);
+          const netLine = netLineRaw !== undefined ? parseNum(netLineRaw) : grossLine;
+          const finalLine = Math.max(0, netLine || grossLine);
+          const grossFinal = Math.max(finalLine, grossLine);
+          const lineDiscount = Math.max(0, Math.round((grossFinal - finalLine) * 100) / 100);
+
+          subtotal += grossFinal;
+          totalNet += finalLine;
+
+          if (matchedProduct) {
+            itemsToCreate.push({
+              id: uuidv4(),
+              saleId,
+              productId: matchedProduct.id,
+              businessId,
+              quantity: qty,
+              unitPrice: Math.round((grossFinal / qty) * 100) / 100,
+              purchasePrice: Number(matchedProduct.purchasePrice) || 0,
+              discountAmount: lineDiscount,
+              totalPrice: finalLine,
+              unit: matchedProduct.unit || 'dona',
+              createdAt: grp.date,
+              updatedAt: grp.date,
+            });
+            saleItemsCount++;
+          }
+        }
+
+        const totalDiscount = Math.max(0, Math.round((subtotal - totalNet) * 100) / 100);
+        const noteParts = ['BILLZ Import'];
+        if (grp.cashierName) noteParts.push(`Kassir: ${grp.cashierName}`);
+        if (grp.notes) noteParts.push(grp.notes);
+
+        salesToCreate.push({
+          id: saleId,
+          businessId,
+          branchId: defaultBranch.id,
+          userId,
+          saleNumber: grp.saleNumber,
+          subtotal: Math.round(subtotal * 100) / 100,
+          discountAmount: totalDiscount,
+          discountPercent: subtotal > 0 ? Math.round((totalDiscount / subtotal) * 10000) / 100 : 0,
+          taxAmount: 0,
+          totalAmount: Math.round(totalNet * 100) / 100,
+          paidAmount: Math.round(totalNet * 100) / 100,
+          changeAmount: 0,
+          debtAmount: 0,
+          status: grp.isReturned ? 'returned' : 'completed',
+          notes: noteParts.join(' | '),
+          completedAt: grp.date,
+          createdAt: grp.date,
+          updatedAt: grp.date,
+        });
+
+        if (totalNet > 0) {
+          paymentsToCreate.push({
+            id: uuidv4(),
+            businessId,
+            saleId,
+            amount: Math.round(totalNet * 100) / 100,
+            method: 'cash',
+            receivedAt: grp.date,
+            createdAt: grp.date,
+            updatedAt: grp.date,
+          });
+        }
+      }
+
+      if (salesToCreate.length > 0) {
+        await Sale.bulkCreate(salesToCreate, { transaction });
+      }
+      if (itemsToCreate.length > 0) {
+        await SaleItem.bulkCreate(itemsToCreate, { transaction });
+      }
+      if (paymentsToCreate.length > 0) {
+        await Payment.bulkCreate(paymentsToCreate, { transaction });
+      }
+
+      await transaction.commit();
+
+      return {
+        importedSales: salesToCreate.length,
+        importedItems: itemsToCreate.length,
+        skippedDuplicates: 0,
+      };
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
   }
 }

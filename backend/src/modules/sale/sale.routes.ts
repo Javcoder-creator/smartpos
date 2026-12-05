@@ -1,10 +1,12 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { SaleController } from './sale.controller';
 import { authenticate } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
-import { requirePermission } from '../../middleware/authorize';
+import { authorize, requirePermission } from '../../middleware/authorize';
 
 const router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // Public electronic receipt verification (opened by scanning receipt QR code)
 router.get('/public/receipt/:saleNumber', SaleController.getPublicReceipt);
@@ -12,6 +14,12 @@ router.get('/public/receipt/:saleNumber', SaleController.getPublicReceipt);
 router.use(authenticate);
 router.use(tenantMiddleware);
 
+router.post(
+  '/import/excel',
+  authorize('business_owner', 'administrator'),
+  upload.single('file'),
+  SaleController.importExcel
+);
 router.post('/checkout', requirePermission('sales.create'), SaleController.checkout);
 router.post('/hold', requirePermission('sales.create'), SaleController.hold);
 router.get('/held', requirePermission('sales.read'), SaleController.getHeld);

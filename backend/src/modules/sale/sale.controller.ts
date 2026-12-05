@@ -87,4 +87,18 @@ export class SaleController {
       next(error);
     }
   }
+
+  static async importExcel(req: Request, res: Response, next: NextFunction) {
+    try {
+      const businessId = req.businessId!;
+      const userId = req.user!.id;
+      if (!req.file) {
+        throw new AppError('Excel fayl yuklanmadi', 400);
+      }
+      const result = await SaleService.importFromExcel(businessId, userId, req.file.buffer);
+      return sendSuccess(res, result, `${result.importedSales} ta chek muvaffaqiyatli import qilindi`);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
