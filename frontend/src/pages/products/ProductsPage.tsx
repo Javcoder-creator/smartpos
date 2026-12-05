@@ -246,6 +246,7 @@ export const ProductsPage: React.FC = () => {
   const [adjustWarehouseId, setAdjustWarehouseId] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
   const [importFile, setImportFile] = useState<File | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
 
   // Form state
   const initialForm = {
@@ -467,17 +468,24 @@ export const ProductsPage: React.FC = () => {
     const data = new FormData();
     data.append('file', importFile);
 
+    setIsImporting(true);
     try {
       toast.loading('Fayl import qilinmoqda...', { id: 'import' });
       const res = await api.post('/products/import/excel', data, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 120000,
       });
       toast.success(`${res.data.data.importedCount} ta mahsulot muvaffaqiyatli import qilindi!`, { id: 'import' });
       setIsImportOpen(false);
       setImportFile(null);
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-balances'] });
     } catch (err: any) {
-      toast.error(err.response?.data?.error?.message || 'Importda xatolik', { id: 'import' });
+      toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Importda xatolik', { id: 'import' });
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -1211,7 +1219,7 @@ export const ProductsPage: React.FC = () => {
             <Button variant="secondary" size="md" type="button" onClick={() => setIsImportOpen(false)}>
               Bekor qilish
             </Button>
-            <Button variant="accent" size="md" type="submit" disabled={!importFile}>
+            <Button variant="accent" size="md" type="submit" disabled={!importFile || isImporting} isLoading={isImporting}>
               Import qilish
             </Button>
           </div>
