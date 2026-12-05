@@ -13,6 +13,8 @@ import {
   Award,
   CreditCard,
   CheckCircle,
+  Upload,
+  FileSpreadsheet,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +44,9 @@ export const CustomersPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDebtModalOpen, setIsDebtModalOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerItem | null>(null);
   const [selectedCustomerForDebt, setSelectedCustomerForDebt] = useState<CustomerItem | null>(null);
   const [repayAmount, setRepayAmount] = useState('');
@@ -165,6 +170,41 @@ export const CustomersPage: React.FC = () => {
   const totalDebt = customers.reduce((acc, c) => acc + (c.balance > 0 ? Number(c.balance) : 0), 0);
   const totalPoints = customers.reduce((acc, c) => acc + Number(c.loyaltyPoints || 0), 0);
 
+  const handleImportCustomers = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importFile) {
+      toast.error('Iltimos, Excel faylni tanlang');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('file', importFile);
+
+    setIsImporting(true);
+    try {
+      toast.loading('Mijozlar import qilinmoqda...', { id: 'cust-import' });
+      const res = await api.post('/customers/import/excel', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 120000,
+      });
+      const count = res.data?.data?.importedCount || 0;
+      toast.success(
+        count > 0
+          ? `${count} ta mijoz muvaffaqiyatli import qilindi!`
+          : 'Yangi mijoz topilmadi (barchasi avval qo‘shilgan)',
+        { id: 'cust-import' }
+      );
+      setIsImportOpen(false);
+      setImportFile(null);
+      queryClient.invalidateQueries({ queryKey: ['customers-list'] });
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Importda xatolik yuz berdi', {
+        id: 'cust-import',
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -175,10 +215,20 @@ export const CustomersPage: React.FC = () => {
             Mijozlar bazasi, sodiqlik ballari va qarzdorliklar hisobi
           </p>
         </div>
-        <Button onClick={openCreateModal} className="flex items-center gap-2 shadow-sm text-xs">
-          <Plus className="w-4 h-4" />
-          Yangi mijoz qo‘shish
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsImportOpen(true)}
+            leftIcon={<Upload className="w-4 h-4" />}
+          >
+            Excel Import (BILLZ)
+          </Button>
+          <Button onClick={openCreateModal} className="flex items-center gap-2 shadow-sm text-xs">
+            <Plus className="w-4 h-4" />
+            Yangi mijoz qo‘shish
+          </Button>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -526,6 +576,68 @@ export const CustomersPage: React.FC = () => {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Modal 3: Customers Excel Import */}
+      <Modal
+        isOpen={isImportOpen}
+        onClose={() => !isImporting && setIsImportOpen(false)}
+        title="Mijozlarni Excel orqali import qilish"
+        subtitle="BILLZ yoki DokonPro mijozlar ro‘yxati (.xlsx / .xls)"
+        size="md"
+      >
+        <form onSubmit={handleImportCustomers} className="space-y-4">
+          <div className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center hover:border-emerald-400 transition-colors">
+            <FileSpreadsheet className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
+            <p className="text-xs font-semibold text-gray-700">
+              {importFile ? importFile.name : 'Mijozlar Excel faylini tanlang'}
+            </p>
+            <p className="text-[11px] text-gray-400 mt-1">.xlsx, .xls fayllar qabul qilinadi</p>
+            <input
+              type="file"
+              accept=".xlsx, .xls"
+              className="hidden"
+              id="customers-excel-input"
+              onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+            />
+            <label
+              htmlFor="customers-excel-input"
+              className="mt-3 inline-block px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+            >
+              Faylni tanlash
+            </label>
+          </div>
+
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
+            <p>
+              <strong>BILLZ «Barcha mijozlar» va «Mijozlar qarzlari» Excel faylini qo‘llab-quvvatlaydi!</strong>
+            </p>
+            <p className="text-emerald-800/90">
+              <code>F.I.Sh.</code> / <code>ФИО</code>, <code>Telefon</code> / <code>Телефон</code> va <code>Qarz</code> / <code>Долг</code> ustunlari avtomatik o‘qiladi, takroriy mijozlar qo‘shilmaydi.
+            </p>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={isImporting}
+              onClick={() => setIsImportOpen(false)}
+            >
+              Bekor qilish
+            </Button>
+            <Button
+              variant="accent"
+              size="sm"
+              type="submit"
+              disabled={!importFile || isImporting}
+              isLoading={isImporting}
+            >
+              Import qilish
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

@@ -57,4 +57,17 @@ export class CustomerController {
       next(error);
     }
   }
+
+  static async importExcel(req: Request, res: Response, next: NextFunction) {
+    try {
+      const businessId = req.businessId!;
+      if (!req.file) {
+        throw new AppError('Excel fayl yuklanmadi', 400);
+      }
+      const result = await CustomerService.importFromExcel(businessId, req.file.buffer);
+      return sendSuccess(res, result, `${result.importedCount} ta mijoz muvaffaqiyatli import qilindi`);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
