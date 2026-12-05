@@ -1208,10 +1208,10 @@ export const ProductsPage: React.FC = () => {
 
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
             <p>
-              <strong>DokonPro va BILLZ Excel fayllarini to‘g‘ridan-to‘g‘ri qo‘llab-quvvatlaydi!</strong>
+              <strong>DokonPro va boshqa POS dasturlari Excel fayllarini to‘g‘ridan-to‘g‘ri qo‘llab-quvvatlaydi!</strong>
             </p>
             <p className="text-emerald-800/90">
-              BILLZ’dan eksport qilingan faylni (<code>Наименование</code>, <code>Артикул</code>, <code>Баркод</code>, <code>Категория</code>, <code>Количество</code>, <code>Цена поставки</code>, <code>Цена продажи</code>) o‘zgartirmasdan yuklashingiz mumkin — toifa, brend, shtrix-kod va qoldiqlar avtomatik yaratiladi.
+              O‘zbekcha, ruscha va inglizcha ustunlar (<code>Mahsulot nomi</code> / <code>Наименование</code>, <code>Shtrix-kod</code> / <code>Баркод</code>, <code>Miqdori</code> / <code>Количество</code>, <code>Xarid narxi</code>, <code>Sotish narxi</code>) avtomatik taniladi — toifa, brend, shtrix-kod va qoldiqlar o‘zi yaratiladi.
             </p>
           </div>
 

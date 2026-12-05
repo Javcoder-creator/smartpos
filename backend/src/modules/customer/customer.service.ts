@@ -174,7 +174,7 @@ export class CustomerService {
       const debt = parseMoney(rawDebt);
 
       const rawNotes = pick(row, ['Izoh', 'Комментарий', 'Teglar', 'Теги', 'Notes']);
-      const notes = rawNotes ? String(rawNotes).trim() : 'BILLZ Import';
+      const notes = rawNotes ? String(rawNotes).trim() : 'Excel Import';
 
       customersToCreate.push({
         id: uuidv4(),

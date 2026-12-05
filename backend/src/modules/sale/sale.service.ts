@@ -1171,7 +1171,7 @@ export class SaleService {
         }
 
         const totalDiscount = Math.max(0, Math.round((subtotal - totalNet) * 100) / 100);
-        const noteParts = ['BILLZ Import'];
+        const noteParts = ['Excel Import'];
         if (grp.cashierName) noteParts.push(`Kassir: ${grp.cashierName}`);
         if (grp.notes) noteParts.push(grp.notes);
 

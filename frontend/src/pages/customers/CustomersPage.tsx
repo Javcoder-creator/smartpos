@@ -222,7 +222,7 @@ export const CustomersPage: React.FC = () => {
             onClick={() => setIsImportOpen(true)}
             leftIcon={<Upload className="w-4 h-4" />}
           >
-            Excel Import (BILLZ)
+            Excel Import
           </Button>
           <Button onClick={openCreateModal} className="flex items-center gap-2 shadow-sm text-xs">
             <Plus className="w-4 h-4" />
@@ -583,7 +583,7 @@ export const CustomersPage: React.FC = () => {
         isOpen={isImportOpen}
         onClose={() => !isImporting && setIsImportOpen(false)}
         title="Mijozlarni Excel orqali import qilish"
-        subtitle="BILLZ yoki DokonPro mijozlar ro‘yxati (.xlsx / .xls)"
+        subtitle="Excel (.xlsx / .xls) fayldan mijozlar va qarzlar ro‘yxatini yuklash"
         size="md"
       >
         <form onSubmit={handleImportCustomers} className="space-y-4">
@@ -610,7 +610,7 @@ export const CustomersPage: React.FC = () => {
 
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
             <p>
-              <strong>BILLZ «Barcha mijozlar» va «Mijozlar qarzlari» Excel faylini qo‘llab-quvvatlaydi!</strong>
+              <strong>DokonPro va boshqa POS dasturlari Excel fayllarini qo‘llab-quvvatlaydi!</strong>
             </p>
             <p className="text-emerald-800/90">
               <code>F.I.Sh.</code> / <code>ФИО</code>, <code>Telefon</code> / <code>Телефон</code> va <code>Qarz</code> / <code>Долг</code> ustunlari avtomatik o‘qiladi, takroriy mijozlar qo‘shilmaydi.

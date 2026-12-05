@@ -201,7 +201,7 @@ export const SalesPage: React.FC = () => {
             onClick={() => setIsImportOpen(true)}
             leftIcon={<Upload className="w-4 h-4" />}
           >
-            Excel Import (BILLZ)
+            Excel Import
           </Button>
         )}
       </div>
@@ -595,7 +595,7 @@ export const SalesPage: React.FC = () => {
         isOpen={isImportOpen}
         onClose={() => !isImporting && setIsImportOpen(false)}
         title="Sotuvlar tarixini Excel orqali import qilish"
-        subtitle="BILLZ yoki DokonPro sotuvlar tarixi (.xlsx / .xls)"
+        subtitle="Excel (.xlsx / .xls) fayldan eski sotuvlar tarixini yuklash"
         size="md"
       >
         <form onSubmit={handleImportSales} className="space-y-4">
@@ -622,7 +622,7 @@ export const SalesPage: React.FC = () => {
 
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-900 space-y-1">
             <p>
-              <strong>BILLZ «Barcha sotuvlar» Excel faylini to‘g‘ridan-to‘g‘ri qo‘llab-quvvatlaydi!</strong>
+              <strong>DokonPro va boshqa POS dasturlari sotuvlar Excel faylini qo‘llab-quvvatlaydi!</strong>
             </p>
             <p className="text-emerald-800/90">
               Cheklar o‘zining eski sanasi va summasi bilan tushadi, <strong>ombor qoldig‘idan qayta ayirilmaydi</strong> va bir xil chek raqami ikki marta qo‘shilmaydi.
